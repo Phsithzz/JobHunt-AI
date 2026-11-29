@@ -1,0 +1,11 @@
+// Prisma ORM 7 schema. Models arrive in Milestone 1 (User, Job) and later.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs" // the api is a CommonJS Nest app
+}
+
+datasource db {
+  provider = "postgresql"
+}
