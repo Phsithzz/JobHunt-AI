@@ -7,10 +7,14 @@ import {
   type Job,
   type UpdateJobInput,
 } from '@jobhunt/shared';
+import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentUserId } from '../auth/current-user.decorator';
+import { ACCESS_COOKIE_AUTH } from '../swagger';
 import { JobsService } from './jobs.service';
 
+@ApiTags('jobs')
+@ApiCookieAuth(ACCESS_COOKIE_AUTH)
 @Controller('jobs')
 export class JobsController {
   constructor(private readonly jobs: JobsService) {}

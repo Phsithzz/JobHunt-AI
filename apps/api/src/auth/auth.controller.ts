@@ -9,6 +9,7 @@ import {
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
   loginSchema,
@@ -22,11 +23,13 @@ import { AUTH_CONFIG, type AuthConfig } from './auth.config';
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from './auth-cookies';
 import { AuthService } from './auth.service';
 import { CurrentUserId } from './current-user.decorator';
+import { ACCESS_COOKIE_AUTH } from '../swagger';
 import { Public } from './public.decorator';
 import { TokenService } from './token.service';
 
 const CREDENTIALS_LIMIT = { default: { limit: 5, ttl: 60_000 } };
 
+@ApiTags('auth')
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -93,6 +96,7 @@ export class AuthController {
     clearAuthCookies(res, this.config);
   }
 
+  @ApiCookieAuth(ACCESS_COOKIE_AUTH)
   @Get('me')
   async me(@CurrentUserId() userId: string): Promise<AuthResponse> {
     const user = await this.auth.findUser(userId);
