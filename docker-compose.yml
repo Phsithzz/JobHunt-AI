@@ -1,0 +1,47 @@
+name: jobhunt-ai
+
+services:
+  postgres:
+    # Postgres with the pgvector extension available (used for RAG in Milestone 6).
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: jobhunt
+      POSTGRES_PASSWORD: jobhunt # local development only
+      POSTGRES_DB: jobhunt
+    ports:
+      - '5433:5432' # 5433 on the host so it does not clash with a local Postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U jobhunt -d jobhunt']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://jobhunt:jobhunt@postgres:5432/jobhunt?schema=public
+      PORT: 3001
+      WEB_ORIGIN: http://localhost:3000
+    ports:
+      - '3001:3001'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_URL: http://api:3001 # server-side fetches go over the compose network
+    ports:
+      - '3000:3000'
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
