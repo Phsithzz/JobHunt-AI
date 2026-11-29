@@ -60,6 +60,29 @@ export class AuthController {
     return { user };
   }
 
+  /** Called by the web app's proxy on page loads and by the browser client after a 401. */
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('refresh')
+  @HttpCode(200)
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponse> {
+    const refreshToken: unknown = req.cookies?.[REFRESH_COOKIE];
+    const result =
+      typeof refreshToken === 'string'
+        ? await this.tokens.rotate(refreshToken)
+        : ({ ok: false } as const);
+    const user = result.ok ? await this.auth.findUser(result.userId) : null;
+    if (!result.ok || !user) {
+      clearAuthCookies(res, this.config); // a dead session should not keep being retried
+      throw new UnauthorizedException();
+    }
+    setAuthCookies(res, result.tokens, this.config);
+    return { user };
+  }
+
   /** Public and idempotent: signing out twice, or with no session, still clears the cookies. */
   @Public()
   @Post('logout')
