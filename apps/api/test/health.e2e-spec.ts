@@ -3,10 +3,11 @@ import { Test } from '@nestjs/testing';
 import { healthResponseSchema } from '@jobhunt/shared';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { configureApp } from '../src/app.setup';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 
-describe('GET /health (e2e)', () => {
+describe('GET /api/health (e2e)', () => {
   let app: INestApplication<App>;
   const queryRaw = jest.fn();
 
@@ -17,7 +18,7 @@ describe('GET /health (e2e)', () => {
       .useValue({ $queryRaw: queryRaw, $disconnect: jest.fn() })
       .compile();
 
-    app = moduleRef.createNestApplication();
+    app = configureApp(moduleRef.createNestApplication());
     await app.init();
   });
 
@@ -28,7 +29,7 @@ describe('GET /health (e2e)', () => {
   it('returns 200 with a body that matches the shared schema', async () => {
     queryRaw.mockResolvedValue([{ ok: 1 }]);
 
-    const res = await request(app.getHttpServer()).get('/health').expect(200);
+    const res = await request(app.getHttpServer()).get('/api/health').expect(200);
 
     expect(healthResponseSchema.parse(res.body)).toEqual({ status: 'ok', db: 'up' });
   });
@@ -36,7 +37,7 @@ describe('GET /health (e2e)', () => {
   it('returns 503 when the database is down', async () => {
     queryRaw.mockRejectedValue(new Error('connect ECONNREFUSED'));
 
-    const res = await request(app.getHttpServer()).get('/health').expect(503);
+    const res = await request(app.getHttpServer()).get('/api/health').expect(503);
 
     expect(healthResponseSchema.parse(res.body)).toEqual({ status: 'error', db: 'down' });
   });

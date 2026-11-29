@@ -7,7 +7,7 @@ async function fetchHealth(): Promise<ApiState> {
   // Server-side only: inside Docker the api is reachable as http://api:3001, not localhost.
   const apiUrl = process.env.API_URL ?? 'http://localhost:3001';
   try {
-    const res = await fetch(`${apiUrl}/health`, { cache: 'no-store' });
+    const res = await fetch(`${apiUrl}/api/health`, { cache: 'no-store' });
     // A 503 still carries a valid body ({ status: 'error', db: 'down' }), so parse either way.
     const parsed = healthResponseSchema.safeParse(await res.json());
     return parsed.success ? { reachable: true, health: parsed.data } : { reachable: false };
