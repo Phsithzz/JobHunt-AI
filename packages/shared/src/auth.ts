@@ -1,17 +1,25 @@
 import { z } from 'zod';
 
 /** Trimmed and lowercased before the format check, so ` Alice@Example.COM ` is stored as `alice@example.com`. */
-export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email({ error: 'Enter a valid email address' }).max(254));
 
+// The messages are shown under the form fields as they are.
 export const registerSchema = z.object({
   email: emailSchema,
-  password: z.string().min(8).max(128),
+  password: z
+    .string()
+    .min(8, { error: 'Use at least 8 characters' })
+    .max(128, { error: 'Use at most 128 characters' }),
 });
 
 /** Login accepts any non-empty password; the length rule only applies when one is chosen. */
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1).max(128),
+  password: z.string().min(1, { error: 'Enter your password' }).max(128),
 });
 
 export const userSchema = z.object({

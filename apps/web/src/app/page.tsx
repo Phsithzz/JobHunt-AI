@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { ApiStatus } from '@/components/api-status';
 
@@ -10,6 +11,20 @@ export default function Home() {
           Paste a job post, see what it really asks for, and match it against evidence from your own
           projects.
         </p>
+        <div className="mt-2 flex gap-3">
+          <Link
+            href="/register"
+            className="rounded-lg bg-zinc-900 px-4 py-2 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            Create account
+          </Link>
+          <Link
+            href="/login"
+            className="rounded-lg border border-zinc-300 px-4 py-2 font-medium dark:border-zinc-700"
+          >
+            Sign in
+          </Link>
+        </div>
       </header>
 
       <section className="rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
