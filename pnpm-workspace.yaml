@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 12 runs a dependency's install scripts only when it is listed here as true.
+allowBuilds:
+  '@prisma/engines': true # downloads the engine used by prisma migrate
+  prisma: true
+  '@parcel/watcher': false # prebuilt binaries ship as optional deps
+  sharp: false
+  unrs-resolver: false

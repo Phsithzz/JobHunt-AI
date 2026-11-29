@@ -1,0 +1,8 @@
+node_modules
+dist
+.next
+coverage
+pnpm-lock.yaml
+apps/api/src/generated
+# Written by the Nest and Next generators; next dev re-adds its block, so leave them as generated.
+**/AGENTS.md

@@ -1,0 +1,23 @@
+{
+  "name": "jobhunt-ai",
+  "private": true,
+  "description": "Job-search assistant: paste a job post, extract requirements with a local LLM, match them against verified project evidence.",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "codegen": "pnpm --filter @jobhunt/shared build && pnpm --filter @jobhunt/api exec prisma generate",
+    "dev": "pnpm codegen && pnpm --parallel --filter \"./apps/**\" dev",
+    "build": "pnpm codegen && pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm codegen && pnpm -r typecheck",
+    "test": "pnpm codegen && pnpm -r test",
+    "test:e2e": "pnpm codegen && pnpm --filter @jobhunt/api test:e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1"
+  }
+}
