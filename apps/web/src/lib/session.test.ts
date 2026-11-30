@@ -1,4 +1,18 @@
-import { accessTokenExpiresAt, applySetCookies, shouldRefresh } from './session';
+import { accessTokenExpiresAt, applySetCookies, refreshOutcome, shouldRefresh } from './session';
+
+describe('refreshOutcome', () => {
+  it('treats a 2xx as refreshed and only a 401 as signed out', () => {
+    expect(refreshOutcome(200)).toBe('refreshed');
+    expect(refreshOutcome(401)).toBe('signed-out');
+  });
+
+  it.each([429, 500, 502, 503])(
+    'treats %i as the api being unavailable, not as a lost session',
+    (status) => {
+      expect(refreshOutcome(status)).toBe('unavailable');
+    },
+  );
+});
 
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const fakeJwt = (payload: object) =>

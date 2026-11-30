@@ -31,6 +31,16 @@ export function shouldRefresh(
   return exp === null || exp - nowSeconds < skewSeconds;
 }
 
+/**
+ * What a POST /api/auth/refresh status means. Only a 401 says the session is gone; a 429 or a 5xx
+ * says nothing about the session, so the user must not be signed out for it.
+ */
+export function refreshOutcome(status: number): 'refreshed' | 'signed-out' | 'unavailable' {
+  if (status >= 200 && status < 300) return 'refreshed';
+  if (status === 401) return 'signed-out';
+  return 'unavailable';
+}
+
 /** True when a Set-Cookie line deletes the cookie (Max-Age <= 0 or Expires in the past). */
 function isDeletion(attributes: string[], now: number): boolean {
   for (const attribute of attributes) {

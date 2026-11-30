@@ -1,5 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { ACCESS_COOKIE, applySetCookies, REFRESH_COOKIE, shouldRefresh } from '@/lib/session';
+import {
+  ACCESS_COOKIE,
+  applySetCookies,
+  REFRESH_COOKIE,
+  refreshOutcome,
+  shouldRefresh,
+} from '@/lib/session';
 
 const PROTECTED = /^\/jobs(\/|$)/;
 const AUTH_PAGES = new Set(['/login', '/register']);
@@ -25,9 +31,11 @@ async function refreshSession(request: NextRequest): Promise<RefreshOutcome> {
       cache: 'no-store',
       signal: AbortSignal.timeout(5_000),
     });
+    const outcome = refreshOutcome(res.status);
+    // A 429 or 5xx says nothing about the session: keep the cookies and do not redirect.
+    if (outcome === 'unavailable') return { kind: 'unreachable' };
     // On 401 the api sends cookies that clear the dead session; pass them on either way.
-    const setCookies = res.headers.getSetCookie();
-    return res.ok ? { kind: 'refreshed', setCookies } : { kind: 'signed-out', setCookies };
+    return { kind: outcome, setCookies: res.headers.getSetCookie() };
   } catch {
     return { kind: 'unreachable' };
   }

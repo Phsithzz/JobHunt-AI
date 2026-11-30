@@ -54,6 +54,18 @@ describe('createBrowserApi', () => {
     expect(onSessionExpired).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the session when the refresh fails for another reason', async () => {
+    const { fetchImpl } = routes({
+      '/api/jobs': [unauthorized],
+      '/api/auth/refresh': [() => json({ message: 'ThrottlerException: Too Many Requests' }, 429)],
+    });
+    const onSessionExpired = jest.fn();
+    const api = createBrowserApi({ fetchImpl, onSessionExpired });
+
+    await expect(api('/api/jobs')).rejects.toMatchObject({ status: 429 });
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
   it('does not refresh for /api/auth/login', async () => {
     const { fetchImpl, calls } = routes({
       '/api/auth/login': [() => json({ message: 'Invalid email or password' }, 401)],

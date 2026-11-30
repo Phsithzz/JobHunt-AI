@@ -14,7 +14,8 @@ export type BrowserApi = <T>(path: string, options?: RequestOptions<T>) => Promi
  * then retry. The fetch version of an axios refresh interceptor.
  */
 export function createBrowserApi(deps: BrowserApiDeps = {}): BrowserApi {
-  let refreshing: Promise<boolean> | null = null;
+  /** null: refreshed. Otherwise the refresh's own error. */
+  let refreshing: Promise<unknown> | null = null;
 
   const refreshOnce = () =>
     (refreshing ??= apiRequest('', '/api/auth/refresh', {
@@ -23,8 +24,8 @@ export function createBrowserApi(deps: BrowserApiDeps = {}): BrowserApi {
       fetchImpl: deps.fetchImpl,
     })
       .then(
-        () => true,
-        () => false,
+        () => null,
+        (error: unknown) => error,
       )
       .finally(() => {
         refreshing = null;
@@ -43,7 +44,11 @@ export function createBrowserApi(deps: BrowserApiDeps = {}): BrowserApi {
       const expired = error instanceof ApiError && error.status === 401;
       // A 401 from /api/auth/* (wrong password, no session) is an answer, not an expired token.
       if (!expired || path.startsWith('/api/auth/')) throw error;
-      if (!(await refreshOnce())) {
+      const refreshError = await refreshOnce();
+      if (refreshError) {
+        // Only a 401 means the session is gone; a 429 or an outage must not sign the user out.
+        const sessionGone = refreshError instanceof ApiError && refreshError.status === 401;
+        if (!sessionGone) throw refreshError;
         deps.onSessionExpired?.();
         throw error;
       }
