@@ -38,7 +38,8 @@ export class JobsService {
     const salaryMin = input.salaryMin !== undefined ? input.salaryMin : current.salaryMin;
     const salaryMax = input.salaryMax !== undefined ? input.salaryMax : current.salaryMax;
     if (salaryMin != null && salaryMax != null && salaryMin > salaryMax) {
-      throw new BadRequestException(['salaryMax: must be greater than or equal to salaryMin']);
+      // Same wording as the shared schema, with Nest's "field: " prefix.
+      throw new BadRequestException(['salaryMax: Must not be lower than the starting salary']);
     }
 
     // appliedAt records when the user first applied; later moves keep it.

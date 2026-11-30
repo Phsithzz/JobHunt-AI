@@ -36,6 +36,8 @@ function messageFrom(body: unknown, status: number): string {
   const message = (body as { message?: unknown } | undefined)?.message;
   if (typeof message === 'string') return message;
   if (Array.isArray(message) && typeof message[0] === 'string') return message[0];
+  // No message from the api: usually the proxy answering for an api that is down.
+  if (status >= 500) return 'The server is not responding. Please try again.';
   return `Request failed (${status})`;
 }
 

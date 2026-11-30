@@ -51,12 +51,22 @@ describe('apiRequest', () => {
     expect(error.message).toBe('password: Too small');
   });
 
-  it('falls back to the status when the body has no message', async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(new Response('oops', { status: 500 }));
+  it('falls back to the status when a 4xx body has no message', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(new Response('oops', { status: 418 }));
 
     const error = await caught(apiRequest('', '/api/jobs', { fetchImpl }));
 
-    expect(error.message).toBe('Request failed (500)');
+    expect(error.message).toBe('Request failed (418)');
+  });
+
+  it('says the server is not responding for a 5xx without a message', async () => {
+    // e.g. the web app's proxy answering 500 because the api is down
+    const fetchImpl = jest.fn().mockResolvedValue(new Response('Internal Error', { status: 500 }));
+
+    const error = await caught(apiRequest('', '/api/jobs', { fetchImpl }));
+
+    expect(error).toMatchObject({ kind: 'http', status: 500 });
+    expect(error.message).toBe('The server is not responding. Please try again.');
   });
 
   it("throws kind 'invalid-response' when the body does not match the schema", async () => {

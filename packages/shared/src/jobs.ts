@@ -17,7 +17,7 @@ type SalaryRange = { salaryMin?: number | null; salaryMax?: number | null };
 const salaryInOrder = ({ salaryMin, salaryMax }: SalaryRange) =>
   salaryMin == null || salaryMax == null || salaryMin <= salaryMax;
 const salaryIssue = {
-  error: 'must be greater than or equal to salaryMin',
+  error: 'Must not be lower than the starting salary',
   path: ['salaryMax'],
 };
 

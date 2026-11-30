@@ -33,8 +33,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     const schema = mode === 'login' ? loginSchema : registerSchema;
-    const parsed = schema.safeParse(Object.fromEntries(new FormData(event.currentTarget)));
+    const parsed = schema.safeParse(Object.fromEntries(new FormData(form)));
     if (!parsed.success) {
       const { fieldErrors: errors } = z.flattenError(parsed.error);
       setFieldErrors({ email: errors.email?.[0], password: errors.password?.[0] });
@@ -46,10 +47,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setPending(true);
     try {
       await (mode === 'login' ? login(parsed.data) : register(parsed.data));
+      // Next keeps this page alive after we leave it, so leave it clean: no password in the
+      // hidden form and no "Please wait" when the user comes back after signing out.
+      form.reset();
       router.replace(safeNextPath(searchParams.get('next')));
       router.refresh();
     } catch (error) {
       setFormError(messageFor(error));
+    } finally {
       setPending(false);
     }
   }
