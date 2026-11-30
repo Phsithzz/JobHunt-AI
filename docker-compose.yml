@@ -29,8 +29,10 @@ services:
       # Local development only. Set your own when running anywhere else.
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-secret-change-me-0123456789abcdef}
       COOKIE_SECURE: 'false' # plain http on localhost; true behind HTTPS
-    ports:
-      - '3001:3001' # for the docs; the browser itself goes through the web app's /api
+    # No published port: only the web app (and other containers) can reach the api, so nothing
+    # reaches it without going through the web app's /api proxy. Docs: localhost:3000/api/docs.
+    expose:
+      - '3001'
     depends_on:
       postgres:
         condition: service_healthy

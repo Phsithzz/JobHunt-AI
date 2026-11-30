@@ -152,6 +152,28 @@ describe('auth (e2e)', () => {
     await attempt().expect(429);
   });
 
+  it('a spoofed X-Forwarded-For does not get around the login limit', async () => {
+    const server = app.getHttpServer();
+    const attempt = (i: number) =>
+      request(server)
+        .post('/api/auth/login')
+        .set('X-Forwarded-For', `10.0.0.${i}`)
+        .send({ email: 'a@b.co', password: 'nope' });
+
+    for (let i = 0; i < 5; i++) await attempt(i).expect(401);
+    await attempt(99).expect(429);
+  });
+
+  it('the login limit is per account', async () => {
+    const server = app.getHttpServer();
+    const attempt = (email: string) =>
+      request(server).post('/api/auth/login').send({ email, password: 'nope' });
+
+    for (let i = 0; i < 5; i++) await attempt('alice@example.com').expect(401);
+    await attempt('ALICE@example.com ').expect(429); // same account after normalising
+    await attempt('bob@example.com').expect(401);
+  });
+
   it('health is still public', async () => {
     await request(app.getHttpServer()).get('/api/health').expect(200);
   });

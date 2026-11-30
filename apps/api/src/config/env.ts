@@ -9,6 +9,9 @@ const envSchema = z.object({
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
   REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).default(30),
+  // How many proxies in front of the api may set X-Forwarded-For. 0: use the socket address,
+  // because a header any client can send must not decide the rate-limit key.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
 });
 
 export type Env = z.infer<typeof envSchema>;

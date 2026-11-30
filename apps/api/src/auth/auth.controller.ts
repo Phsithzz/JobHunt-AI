@@ -27,7 +27,23 @@ import { ACCESS_COOKIE_AUTH } from '../swagger';
 import { Public } from './public.decorator';
 import { TokenService } from './token.service';
 
-const CREDENTIALS_LIMIT = { default: { limit: 5, ttl: 60_000 } };
+const REGISTER_LIMIT = { default: { limit: 5, ttl: 60_000 } };
+
+/**
+ * Login attempts are counted per account (the normalised email), not per IP: an IP can be
+ * faked with a header, an account cannot, and guessing one account's password is the attack
+ * this limit is for.
+ */
+const LOGIN_LIMIT = {
+  default: {
+    limit: 5,
+    ttl: 60_000,
+    getTracker: (req: { body?: { email?: unknown } }) => {
+      const email = req.body?.email;
+      return `login:${typeof email === 'string' ? email.trim().toLowerCase() : ''}`;
+    },
+  },
+};
 
 @ApiTags('auth')
 @Controller('auth')
@@ -39,7 +55,7 @@ export class AuthController {
   ) {}
 
   @Public()
-  @Throttle(CREDENTIALS_LIMIT)
+  @Throttle(REGISTER_LIMIT)
   @Post('register')
   async register(
     @Body({ schema: registerSchema }) input: RegisterInput,
@@ -51,7 +67,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle(CREDENTIALS_LIMIT)
+  @Throttle(LOGIN_LIMIT)
   @Post('login')
   @HttpCode(200)
   async login(

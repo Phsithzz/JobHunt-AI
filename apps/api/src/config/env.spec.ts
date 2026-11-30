@@ -21,6 +21,7 @@ describe('validateEnv', () => {
       ACCESS_TOKEN_TTL_SECONDS: 900,
       REFRESH_TOKEN_TTL_DAYS: 7,
       REFRESH_REUSE_GRACE_SECONDS: 30,
+      TRUST_PROXY_HOPS: 0, // X-Forwarded-For is ignored unless a trusted proxy is declared
     });
   });
 

@@ -29,9 +29,9 @@ so it cannot invent experience you don't have.
   updates at once and rolls back with a message if the api refuses or is down.
 - **Privacy between users:** every query is scoped to the signed-in user; someone else's job id
   answers 404, exactly like one that does not exist.
-- **OpenAPI docs** at http://localhost:3001/api/docs, generated from the same Zod schemas the api
+- **OpenAPI docs** at http://localhost:3000/api/docs, generated from the same Zod schemas the api
   validates with (no DTO classes).
-- **Tests:** 40 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
+- **Tests:** 42 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
   api and the web client — all run in GitHub Actions.
 
 ### How sign-in works
@@ -51,13 +51,18 @@ browser ──► Next.js (:3000) ──/api/*──► NestJS (:3001) ──►
 - Page loads refresh an expiring access token inside `proxy.ts` (Server Components cannot set
   cookies). In the browser, a 401 triggers one refresh shared by every request that failed at the
   same time, then a retry.
-- Sign-up and sign-in are limited to 5 attempts a minute per client.
+- Sign-in is limited to 5 attempts a minute **per account**, so changing IPs or headers does not
+  help someone guessing a password. Sign-up is limited to 5 a minute per client.
+- In Docker the api has no published port: everything goes through the web app. The api ignores
+  `X-Forwarded-For` unless `TRUST_PROXY_HOPS` says how many trusted proxies sit in front of it,
+  because the header is something any client can send.
+- Only a 401 from the refresh call signs the user out. A 429 or an outage keeps the session.
 
 ## API
 
 | Method | Path                           | Notes                                  |
 | ------ | ------------------------------ | -------------------------------------- |
-| POST   | `/api/auth/register`, `/login` | sets the cookies; 5 requests a minute  |
+| POST   | `/api/auth/register`, `/login` | sets the cookies; 5 tries a minute     |
 | POST   | `/api/auth/refresh`            | rotates the refresh token              |
 | POST   | `/api/auth/logout`             | ends this device's session             |
 | GET    | `/api/auth/me`                 | the signed-in user                     |
@@ -79,7 +84,7 @@ docker compose up --build
 ```
 
 - Web: http://localhost:3000
-- API docs: http://localhost:3001/api/docs
+- API docs: http://localhost:3000/api/docs (the api itself is not published)
 - Postgres: `localhost:5433` (user / password / db: `jobhunt`). Port 5433 avoids clashing with a
   Postgres already installed on 5432.
 
@@ -106,6 +111,7 @@ pnpm dev                                    # api on :3001, web on :3000
 | `ACCESS_TOKEN_TTL_SECONDS`    | `900`   |                                                |
 | `REFRESH_TOKEN_TTL_DAYS`      | `7`     |                                                |
 | `REFRESH_REUSE_GRACE_SECONDS` | `30`    | how long a just-rotated refresh token is valid |
+| `TRUST_PROXY_HOPS`            | `0`     | trusted proxies that may set X-Forwarded-For   |
 | `NODE_ENV`                    |         | `production` turns the OpenAPI docs off        |
 
 The app refuses to start when a required variable is missing.

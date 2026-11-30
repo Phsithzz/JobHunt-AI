@@ -6,6 +6,12 @@ import { setupSwagger } from './swagger';
 export interface ConfigureAppOptions {
   /** Serve the OpenAPI docs. Off unless asked for, so a forgotten flag never exposes them. */
   swagger?: boolean;
+  /**
+   * Proxies in front of the api that are trusted to set X-Forwarded-For. 0 (the default) means
+   * req.ip is the socket address: the Next.js app forwards whatever X-Forwarded-For the browser
+   * sent, so trusting it would let anyone pick their own rate-limit key.
+   */
+  trustProxyHops?: number;
 }
 
 /**
@@ -14,14 +20,13 @@ export interface ConfigureAppOptions {
  */
 export function configureApp<T extends INestApplication>(
   app: T,
-  { swagger = false }: ConfigureAppOptions = {},
+  { swagger = false, trustProxyHops = 0 }: ConfigureAppOptions = {},
 ): T {
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.enableShutdownHooks();
-  // The web app's proxy is the first hop, so req.ip is the browser's address (rate limits use it).
-  (app as unknown as NestExpressApplication).set('trust proxy', 1);
+  (app as unknown as NestExpressApplication).set('trust proxy', trustProxyHops || false);
   if (swagger) setupSwagger(app);
   return app;
 }
