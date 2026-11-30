@@ -20,4 +20,6 @@ ENV NODE_ENV=production
 WORKDIR /repo/apps/api
 USER node
 EXPOSE 3001
-CMD ["node", "dist/main.js"]
+# Apply pending migrations, then start. The prisma CLI from the build stage is used directly so
+# corepack does not have to download pnpm again for the node user.
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && exec node dist/main.js"]

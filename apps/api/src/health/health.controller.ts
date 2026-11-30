@@ -1,7 +1,11 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import type { HealthResponse } from '@jobhunt/shared';
+import { Public } from '../auth/public.decorator';
 import { HealthService } from './health.service';
 
+@ApiTags('health')
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly health: HealthService) {}

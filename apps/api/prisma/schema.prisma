@@ -1,4 +1,4 @@
-// Prisma ORM 7 schema. Models arrive in Milestone 1 (User, Job) and later.
+// Prisma ORM 7 schema.
 
 generator client {
   provider     = "prisma-client"
@@ -8,4 +8,61 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique // stored lowercased (see emailSchema)
+  passwordHash  String
+  createdAt     DateTime       @default(now())
+  jobs          Job[]
+  refreshTokens RefreshToken[]
+}
+
+enum RevokeReason {
+  ROTATED // replaced by a newer token in the same family
+  LOGOUT
+  REUSE_DETECTED // an old token came back after the grace window: the family is treated as stolen
+}
+
+/// Only the SHA-256 of the token is stored. A family is one sign-in on one device.
+model RefreshToken {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash     String        @unique
+  familyId      String
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  revokedReason RevokeReason?
+  createdAt     DateTime      @default(now())
+
+  @@index([familyId])
+}
+
+enum JobStatus {
+  SAVED
+  APPLIED
+  INTERVIEW
+  OFFER
+  REJECTED
+}
+
+model Job {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  company   String
+  sourceUrl String?
+  rawText   String    @default("")
+  salaryMin Int?
+  salaryMax Int?
+  status    JobStatus @default(SAVED)
+  appliedAt DateTime?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId, status])
 }

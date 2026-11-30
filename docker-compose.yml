@@ -25,9 +25,14 @@ services:
     environment:
       DATABASE_URL: postgresql://jobhunt:jobhunt@postgres:5432/jobhunt?schema=public
       PORT: 3001
-      WEB_ORIGIN: http://localhost:3000
-    ports:
-      - '3001:3001'
+      NODE_ENV: development # serves the OpenAPI docs at /api/docs; production turns them off
+      # Local development only. Set your own when running anywhere else.
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-secret-change-me-0123456789abcdef}
+      COOKIE_SECURE: 'false' # plain http on localhost; true behind HTTPS
+    # No published port: only the web app (and other containers) can reach the api, so nothing
+    # reaches it without going through the web app's /api proxy. Docs: localhost:3000/api/docs.
+    expose:
+      - '3001'
     depends_on:
       postgres:
         condition: service_healthy

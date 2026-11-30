@@ -7,5 +7,6 @@ allowBuilds:
   '@prisma/engines': true # downloads the engine used by prisma migrate
   prisma: true
   '@parcel/watcher': false # prebuilt binaries ship as optional deps
+  '@scarf/scarf': false # install-time analytics pulled in by swagger-ui-dist
   sharp: false
   unrs-resolver: false
