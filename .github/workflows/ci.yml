@@ -8,6 +8,21 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      # The api e2e tests run against a real database (test/support/global-setup.ts migrates it).
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: jobhunt
+          POSTGRES_PASSWORD: jobhunt
+          POSTGRES_DB: jobhunt_test
+        ports:
+          - 5433:5432 # same port as docker-compose, so the default TEST_DATABASE_URL works
+        options: >-
+          --health-cmd "pg_isready -U jobhunt -d jobhunt_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
