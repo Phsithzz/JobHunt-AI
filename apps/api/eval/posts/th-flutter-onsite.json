@@ -1,0 +1,31 @@
+{
+  "id": "th-flutter-onsite",
+  "text": "รับสมัคร Mobile Developer (Flutter) 2 อัตรา\nบริษัท บางกอก เฮลท์เทค จำกัด – สตาร์ทอัพด้านสุขภาพ\nสถานที่ทำงาน: เมืองทองธานี นนทบุรี (ทำงานที่ออฟฟิศ จันทร์-ศุกร์)\nเงินเดือน: ตามตกลง / ตามประสบการณ์\n\nหน้าที่\n• พัฒนาแอปพลิเคชันบน iOS และ Android ด้วย Flutter\n• เชื่อมต่อ REST API และ Firebase (Auth, Cloud Messaging)\n• ดูแลการ release ขึ้น App Store และ Google Play\n\nคุณสมบัติ\n• ประสบการณ์พัฒนา Flutter อย่างน้อย 1 ปี\n• เข้าใจ State Management เช่น BLoC หรือ Provider\n• มีผลงานแอปที่อยู่บน Store จะได้รับการพิจารณาเป็นพิเศษ\n• รู้จัก Git\n• มีความรู้ Kotlin หรือ Swift เป็นข้อดี",
+  "expected": {
+    "title": ["mobile developer", "flutter"],
+    "company": ["บางกอก เฮลท์เทค", "bangkok healthtech", "bangkok health tech"],
+    "yearsMin": [1],
+    "salaryMin": [null],
+    "salaryMax": [null],
+    "currency": [null, "THB"],
+    "period": [null, "month"],
+    "workMode": ["onsite"],
+    "location": ["นนทบุรี", "เมืองทอง", "nonthaburi", "muang thong"],
+    "required": ["flutter", ["bloc", "provider", "state management"], "git"],
+    "preferred": ["kotlin", "swift"],
+    "allowed": [
+      "dart",
+      "rest api",
+      "firebase",
+      "ios",
+      "android",
+      "app store",
+      "google play",
+      "bloc",
+      "provider",
+      "state management",
+      "firebase auth",
+      "cloud messaging"
+    ]
+  }
+}

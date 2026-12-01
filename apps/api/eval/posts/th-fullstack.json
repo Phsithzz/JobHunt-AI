@@ -1,0 +1,27 @@
+{
+  "id": "th-fullstack",
+  "text": "บริษัท สยามดิจิทัล โซลูชั่น จำกัด\nตำแหน่ง: Full Stack Developer (Junior)\nอัตรา 1 อัตรา | เงินเดือน 30,000 - 40,000 บาท/เดือน\nสถานที่ปฏิบัติงาน: อาคารเอ็มไพร์ทาวเวอร์ ถนนสาทรใต้ เขตสาทร กรุงเทพฯ (BTS ช่องนนทรี)\nรูปแบบการทำงาน: Hybrid (เข้าออฟฟิศ 3 วัน/สัปดาห์)\n\nหน้าที่ความรับผิดชอบ\n- พัฒนาและดูแลระบบเว็บแอปพลิเคชันภายในองค์กรด้วย React และ Node.js\n- ออกแบบ REST API และฐานข้อมูล PostgreSQL\n- เขียน Unit Test และทำงานร่วมกับทีม QA\n- ร่วม Code Review และ Sprint Planning ตามแนวทาง Scrum\n\nคุณสมบัติผู้สมัคร\n- วุฒิปริญญาตรี สาขาวิทยาการคอมพิวเตอร์ วิศวกรรมคอมพิวเตอร์ หรือสาขาที่เกี่ยวข้อง\n- ประสบการณ์ 0-2 ปี (ยินดีรับนักศึกษาจบใหม่)\n- มีความรู้ JavaScript/TypeScript, React และ Node.js\n- เข้าใจการใช้งาน Git และ SQL\n- หากมีประสบการณ์ Docker หรือ AWS จะพิจารณาเป็นพิเศษ\n- สามารถสื่อสารภาษาอังกฤษได้ในระดับพอใช้\n\nสวัสดิการ\n- ประกันสังคม, ประกันสุขภาพกลุ่ม\n- โบนัสประจำปีตามผลประกอบการ\n- Work from home 2 วัน/สัปดาห์\n- ค่า Training ปีละ 10,000 บาท\n\nสนใจส่ง Resume มาที่ hr@siamdigital.example",
+  "expected": {
+    "title": ["full stack", "fullstack"],
+    "company": ["สยามดิจิทัล", "siam digital"],
+    "yearsMin": [0],
+    "salaryMin": [30000],
+    "salaryMax": [40000],
+    "currency": ["THB"],
+    "period": ["month"],
+    "workMode": ["hybrid"],
+    "location": ["กรุงเทพ", "bangkok", "สาทร", "sathorn", "empire"],
+    "required": ["javascript", "typescript", "react", "node.js", "git", "sql"],
+    "preferred": ["docker", "aws"],
+    "allowed": [
+      "postgresql",
+      "rest api",
+      "scrum",
+      "unit test",
+      "unit testing",
+      "english",
+      "code review",
+      "qa"
+    ]
+  }
+}

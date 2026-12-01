@@ -1,0 +1,18 @@
+{
+  "id": "mixed-frontend-remote",
+  "text": "[ด่วน] รับสมัคร Frontend Developer (Next.js) ทำงาน Remote 100%\nPixel Tide Studio (เอเจนซี่ทำเว็บ ลูกค้าทั้งไทยและต่างประเทศ)\n\n💰 Salary: 25K-35K (ขึ้นอยู่กับประสบการณ์) + OT\n🏠 Work from anywhere in Thailand\n⏰ เวลางานยืดหยุ่น\n\nRequirements:\n✅ HTML, CSS, JavaScript แน่น\n✅ ใช้ React / Next.js ได้\n✅ ใช้ Tailwind CSS\n✅ ไม่จำเป็นต้องมีประสบการณ์ทำงาน ขอแค่มี Portfolio\n➕ ถ้าเคยใช้ Figma หรือ TypeScript จะดีมาก\n\nส่ง Portfolio + Resume ทาง LINE: @pixeltide",
+  "expected": {
+    "title": ["frontend developer", "front-end developer"],
+    "company": ["pixel tide"],
+    "yearsMin": [0, null],
+    "salaryMin": [25000],
+    "salaryMax": [35000],
+    "currency": ["THB"],
+    "period": ["month"],
+    "workMode": ["remote"],
+    "location": [null, "thailand", "remote", "anywhere"],
+    "required": ["html", "css", "javascript", "react", "next.js", "tailwind css"],
+    "preferred": ["figma", "typescript"],
+    "allowed": ["portfolio", "tailwind"]
+  }
+}

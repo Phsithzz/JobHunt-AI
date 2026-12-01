@@ -33,3 +33,7 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# real job ads used by the eval script stay on this machine
+apps/api/eval/private/*
+!apps/api/eval/private/.gitkeep
