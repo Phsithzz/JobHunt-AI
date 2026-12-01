@@ -1,0 +1,23 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env';
+import { LLM_PROVIDER } from './llm-provider';
+import { OllamaProvider } from './ollama.provider';
+
+@Module({
+  providers: [
+    {
+      provide: LLM_PROVIDER,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) =>
+        new OllamaProvider({
+          url: config.get('OLLAMA_URL', { infer: true }),
+          model: config.get('OLLAMA_MODEL', { infer: true }),
+          numCtx: config.get('OLLAMA_NUM_CTX', { infer: true }),
+          timeoutMs: config.get('OLLAMA_TIMEOUT_MS', { infer: true }),
+        }),
+    },
+  ],
+  exports: [LLM_PROVIDER],
+})
+export class LlmModule {}
