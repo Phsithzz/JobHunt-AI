@@ -4,7 +4,9 @@ import { JOB_STATUSES, type Job, type JobStatus } from '@jobhunt/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { listJobs, updateJob } from '@/lib/api/jobs';
+import { jobTitle, pollInterval } from '@/lib/extraction';
 import { ApiErrorBox } from './api-error-box';
+import { ExtractionBadge } from './extraction-badge';
 
 export const STATUS_LABELS: Record<JobStatus, string> = {
   SAVED: 'Saved',
@@ -20,11 +22,14 @@ function JobCard({ job, onMove }: { job: Job; onMove: (status: JobStatus) => voi
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950">
       <Link href={`/jobs/${job.id}`} className="font-medium hover:underline">
-        {job.title ?? 'Untitled job'}
+        {jobTitle(job)}
       </Link>
-      <span className="text-sm text-zinc-600 dark:text-zinc-400">{job.company}</span>
+      {job.company && (
+        <span className="text-sm text-zinc-600 dark:text-zinc-400">{job.company}</span>
+      )}
+      <ExtractionBadge status={job.extractionStatus} error={job.extractionError} />
       <label className="flex items-center gap-2 text-sm">
-        <span className="sr-only">Status of {job.title ?? 'Untitled job'}</span>
+        <span className="sr-only">Status of {jobTitle(job)}</span>
         <select
           value={job.status}
           onChange={(event) => onMove(event.target.value as JobStatus)}
@@ -47,6 +52,8 @@ export function JobBoard() {
   const jobs = useQuery({
     queryKey: JOBS_KEY,
     queryFn: ({ signal }) => listJobs(undefined, signal),
+    // Poll only while a pasted post is being analysed, so its card fills in by itself.
+    refetchInterval: (query) => pollInterval(query.state.data),
   });
 
   const move = useMutation({
