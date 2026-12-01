@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env';
+import { GpuGate } from './gpu-gate';
 import { LLM_PROVIDER } from './llm-provider';
 import { OllamaProvider } from './ollama.provider';
 
 @Module({
   providers: [
+    GpuGate,
     {
       provide: LLM_PROVIDER,
       inject: [ConfigService],
@@ -19,6 +21,6 @@ import { OllamaProvider } from './ollama.provider';
         }),
     },
   ],
-  exports: [LLM_PROVIDER],
+  exports: [LLM_PROVIDER, GpuGate],
 })
 export class LlmModule {}
