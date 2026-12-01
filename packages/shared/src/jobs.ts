@@ -9,8 +9,11 @@ export const JOB_STATUSES = ['SAVED', 'APPLIED', 'INTERVIEW', 'OFFER', 'REJECTED
 export const jobStatusSchema = z.enum(JOB_STATUSES);
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 
-const title = z.string().trim().min(1).max(200);
-const company = z.string().trim().min(1).max(200);
+/** Longest title or company a job holds; the analysis does not fill longer ones. */
+export const MAX_NAME_CHARS = 200;
+
+const title = z.string().trim().min(1).max(MAX_NAME_CHARS);
+const company = z.string().trim().min(1).max(MAX_NAME_CHARS);
 // Only http(s): a pasted `javascript:` link must never become a clickable href.
 const sourceUrl = z.url({ protocol: /^https?$/ }).max(2000);
 const rawText = z.string().max(20_000);

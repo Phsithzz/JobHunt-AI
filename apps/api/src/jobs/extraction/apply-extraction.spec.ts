@@ -1,4 +1,4 @@
-import type { JobExtraction } from '@jobhunt/shared';
+import { MAX_NAME_CHARS, type JobExtraction } from '@jobhunt/shared';
 import { fillableFields } from './apply-extraction';
 
 const data: JobExtraction = {
@@ -34,6 +34,16 @@ describe('fillableFields', () => {
     const fill = fillableFields({ ...empty, title: 'My own title' }, data);
     expect(fill).not.toHaveProperty('title');
     expect(fill.company).toBe('Acme Co., Ltd.');
+  });
+
+  it('skips a title or company longer than the job allows (the edit form would reject it)', () => {
+    const fill = fillableFields(empty, {
+      ...data,
+      title: 'x'.repeat(MAX_NAME_CHARS + 1),
+      company: 'y'.repeat(MAX_NAME_CHARS),
+    });
+    expect(fill).not.toHaveProperty('title');
+    expect(fill.company).toBe('y'.repeat(MAX_NAME_CHARS));
   });
 
   it('treats blank strings from the model as missing', () => {

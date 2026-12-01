@@ -1,4 +1,4 @@
-import type { JobExtraction } from '@jobhunt/shared';
+import { MAX_NAME_CHARS, type JobExtraction } from '@jobhunt/shared';
 
 export interface JobNameAndSalary {
   title: string | null;
@@ -9,9 +9,10 @@ export interface JobNameAndSalary {
 
 const MAX_SALARY = 10_000_000; // same bound as the job's own salary fields
 
+// Blank, or too long for the job (the edit form would then refuse every save), counts as missing.
 const usable = (value: string | null): string | null => {
   const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
+  return trimmed && trimmed.length <= MAX_NAME_CHARS ? trimmed : null;
 };
 
 const salaryInRange = (value: number | null): value is number =>
