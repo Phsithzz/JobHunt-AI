@@ -2,7 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { jobSchema, type JobExtraction } from '@jobhunt/shared';
 import request from 'supertest';
 import { ExtractionWorker } from '../src/jobs/extraction/extraction.worker';
-import { LlmInvalidOutputError } from '../src/llm/llm-errors';
+import { LlmInvalidOutputError, LlmUnavailableError } from '../src/llm/llm-errors';
 import type { LlmProvider } from '../src/llm/llm-provider';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp, fakeLlm, resetDb } from './support/test-app';
@@ -172,6 +172,95 @@ describe('job extraction (e2e)', () => {
     await worker.onApplicationBootstrap();
 
     expect((await prisma.job.findUniqueOrThrow({ where: { id } })).extractionStatus).toBe('QUEUED');
+  });
+
+  describe('POST /api/jobs/:id/extract', () => {
+    it('queues a job and returns 202', async () => {
+      await start(fakeLlm(EXTRACTION));
+      const { id } = await paste();
+      await worker.runOnce();
+
+      const res = await alice.post(`/api/jobs/${id}/extract`).expect(202);
+
+      expect(res.body).toMatchObject({ id, extractionStatus: 'QUEUED', extractionError: null });
+    });
+
+    it('is a no-op 202 while the job is already queued', async () => {
+      await start(fakeLlm(EXTRACTION));
+      const { id } = await paste();
+      const before = await prisma.job.findUniqueOrThrow({ where: { id } });
+
+      const res = await alice.post(`/api/jobs/${id}/extract`).expect(202);
+
+      expect(res.body.extractionStatus).toBe('QUEUED');
+      const after = await prisma.job.findUniqueOrThrow({ where: { id } });
+      expect(after.extractionQueuedAt).toEqual(before.extractionQueuedAt);
+    });
+
+    it('is 400 for a job without a post', async () => {
+      await start(fakeLlm(EXTRACTION));
+      const { body: job } = await alice
+        .post('/api/jobs')
+        .send({ title: 'Dev', company: 'Acme' })
+        .expect(201);
+
+      await alice.post(`/api/jobs/${job.id}/extract`).expect(400);
+    });
+
+    it("is 404 for another user's job", async () => {
+      await start(fakeLlm(EXTRACTION));
+      const { id } = await paste();
+      const bob = request.agent(app.getHttpServer());
+      await bob
+        .post('/api/auth/register')
+        .send({ email: 'bob@example.com', password: 'correct horse battery' })
+        .expect(201);
+
+      await bob.post(`/api/jobs/${id}/extract`).expect(404);
+    });
+
+    it('the 11th call within a minute is 429, and another user is not affected', async () => {
+      await start(fakeLlm(EXTRACTION));
+      const { id } = await paste();
+      for (let i = 0; i < 10; i++) await alice.post(`/api/jobs/${id}/extract`).expect(202);
+
+      await alice.post(`/api/jobs/${id}/extract`).expect(429);
+
+      const bob = request.agent(app.getHttpServer());
+      await bob
+        .post('/api/auth/register')
+        .send({ email: 'bob@example.com', password: 'correct horse battery' })
+        .expect(201);
+      const { body: bobJob } = await bob.post('/api/jobs').send({ rawText: POST }).expect(201);
+      await bob.post(`/api/jobs/${bobJob.id}/extract`).expect(202);
+    });
+  });
+
+  it('queued jobs fail with a clear message when Ollama is down, and can be retried', async () => {
+    let ollamaUp = false;
+    await start(
+      fakeLlm(() => (ollamaUp ? EXTRACTION : new LlmUnavailableError('connect ECONNREFUSED'))),
+    );
+    const first = await paste();
+    const second = await paste(`${POST} Second copy.`);
+
+    await worker.runOnce();
+    await worker.runOnce();
+
+    for (const { id } of [first, second]) {
+      const res = await alice.get(`/api/jobs/${id}`).expect(200);
+      expect(res.body).toMatchObject({
+        extractionStatus: 'FAILED',
+        extractionError: 'The AI service is not reachable. Is Ollama running?',
+      });
+    }
+
+    ollamaUp = true;
+    await alice.post(`/api/jobs/${first.id}/extract`).expect(202);
+    await worker.runOnce();
+
+    const res = await alice.get(`/api/jobs/${first.id}`).expect(200);
+    expect(res.body).toMatchObject({ extractionStatus: 'DONE', extractionError: null });
   });
 
   it('editing the post after DONE marks the analysis stale', async () => {

@@ -2,12 +2,18 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { CreateJobInput, Job, JobStatus, UpdateJobInput } from '@jobhunt/shared';
 import type { Job as JobRow } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ExtractionWorker } from './extraction/extraction.worker';
 import { toJobDto } from './job.mapper';
+
+const POST_OR_NAMES = 'rawText: Paste the job post, or fill in the title and company';
 
 /** Every query is scoped to the owner, so another user's job behaves exactly like a missing one. */
 @Injectable()
 export class JobsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly extraction: ExtractionWorker,
+  ) {}
 
   async list(userId: string, status?: JobStatus): Promise<Job[]> {
     const jobs = await this.prisma.job.findMany({
@@ -33,6 +39,22 @@ export class JobsService {
         ...(queue && { extractionStatus: 'QUEUED', extractionQueuedAt: now }),
       },
     });
+    if (queue) this.extraction.notify();
+    return toJobDto(job);
+  }
+
+  /** Puts the job's post in the analysis queue. Already queued or running: nothing changes. */
+  async queueExtraction(userId: string, id: string): Promise<Job> {
+    const current = await this.findOwned(userId, id);
+    if (current.rawText.trim() === '') throw new BadRequestException([POST_OR_NAMES]);
+    if (current.extractionStatus === 'QUEUED' || current.extractionStatus === 'RUNNING') {
+      return toJobDto(current);
+    }
+    const job = await this.prisma.job.update({
+      where: { id: current.id },
+      data: { extractionStatus: 'QUEUED', extractionQueuedAt: new Date(), extractionError: null },
+    });
+    this.extraction.notify();
     return toJobDto(job);
   }
 
@@ -50,9 +72,7 @@ export class JobsService {
     const merged = { ...current, ...input };
     const missingNames = merged.title == null || merged.company == null;
     if (missingNames && merged.rawText.trim() === '') {
-      throw new BadRequestException([
-        'rawText: Paste the job post, or fill in the title and company',
-      ]);
+      throw new BadRequestException([POST_OR_NAMES]);
     }
 
     // appliedAt records when the user first applied; later moves keep it.
