@@ -17,6 +17,8 @@ const envSchema = z.object({
   OLLAMA_MODEL: z.string().min(1).default('qwen3.5:4b-q4_K_M'),
   OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).default(8192),
   OLLAMA_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000),
+  // Longest chat answer, in tokens (Ollama's num_predict).
+  CHAT_NUM_PREDICT: z.coerce.number().int().min(64).default(1024),
   // off: no background loop (tests call runOnce() themselves)
   EXTRACTION_WORKER: z.enum(['on', 'off']).default('on'),
 });
