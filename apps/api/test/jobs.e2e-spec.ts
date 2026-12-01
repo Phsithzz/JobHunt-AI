@@ -149,4 +149,39 @@ describe('jobs (e2e)', () => {
 
     await alice.get(`/api/jobs/${job.id}`).expect(404);
   });
+
+  describe('paste-only jobs', () => {
+    const POST =
+      'Junior Flutter developer wanted at Acme. Dart, Git and GetX. Bangkok office, 25,000-37,000 THB.';
+
+    it('creates a job from a pasted post alone, queued for analysis', async () => {
+      const res = await alice.post('/api/jobs').send({ rawText: POST }).expect(201);
+
+      expect(res.body).toMatchObject({ title: null, company: null, extractionStatus: 'QUEUED' });
+      expect(() => jobSchema.parse(res.body)).not.toThrow();
+    });
+
+    it('a job created without a post is not queued', async () => {
+      const res = await createJob(alice).expect(201);
+      expect(res.body.extractionStatus).toBe('NONE');
+    });
+
+    it('rejects a post shorter than 50 characters with no title', async () => {
+      const res = await alice.post('/api/jobs').send({ rawText: 'Flutter dev' }).expect(400);
+      expect(res.body.message.join(' ')).toContain('rawText');
+    });
+
+    it('PATCH cannot clear the title of a job without a post', async () => {
+      const { body: job } = await createJob(alice).expect(201);
+      await alice.patch(`/api/jobs/${job.id}`).send({ title: null }).expect(400);
+    });
+
+    it('PATCH can clear the title when the job has a post', async () => {
+      const { body: job } = await createJob(alice, { rawText: POST }).expect(201);
+
+      const res = await alice.patch(`/api/jobs/${job.id}`).send({ title: null }).expect(200);
+
+      expect(res.body.title).toBeNull();
+    });
+  });
 });

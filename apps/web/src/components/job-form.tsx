@@ -110,12 +110,12 @@ export function JobForm(props: Props) {
         {field(
           'title',
           'Job title',
-          <input name="title" defaultValue={job?.title} className={inputClass} />,
+          <input name="title" defaultValue={job?.title ?? ''} className={inputClass} />,
         )}
         {field(
           'company',
           'Company',
-          <input name="company" defaultValue={job?.company} className={inputClass} />,
+          <input name="company" defaultValue={job?.company ?? ''} className={inputClass} />,
         )}
       </div>
       {field(

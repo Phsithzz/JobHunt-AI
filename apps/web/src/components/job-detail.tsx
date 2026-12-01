@@ -52,7 +52,9 @@ export function JobDetail() {
       {backLink}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{job.data.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {job.data.title ?? 'Untitled job'}
+          </h1>
           <p className="text-zinc-600 dark:text-zinc-400">{job.data.company}</p>
           {job.data.sourceUrl && (
             <a

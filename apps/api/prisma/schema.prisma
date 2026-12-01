@@ -17,6 +17,7 @@ model User {
   createdAt     DateTime       @default(now())
   jobs          Job[]
   refreshTokens RefreshToken[]
+  llmCalls      LlmCall[]
 }
 
 enum RevokeReason {
@@ -48,12 +49,20 @@ enum JobStatus {
   REJECTED
 }
 
+enum ExtractionStatus {
+  NONE // never asked
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
 model Job {
   id        String    @id @default(cuid())
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String
-  company   String
+  title     String? // null until typed by the user or filled from the AI analysis
+  company   String?
   sourceUrl String?
   rawText   String    @default("")
   salaryMin Int?
@@ -64,5 +73,33 @@ model Job {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  extractionStatus   ExtractionStatus @default(NONE)
+  extraction         Json? // a JobExtraction, stored only after it passed the shared Zod schema
+  extractionError    String? // short message for the user when FAILED
+  extractedAt        DateTime?
+  extractedTextHash  String? // SHA-256 of the rawText that was analysed (stale detection)
+  extractionQueuedAt DateTime? // FIFO order for the worker
+  llmCalls           LlmCall[]
+
   @@index([userId, status])
+  @@index([extractionStatus, extractionQueuedAt])
+}
+
+/// One call to a language model: what it cost and how it ended.
+model LlmCall {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId        String?
+  job          Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  purpose      String // e.g. "job-extraction"
+  model        String
+  promptTokens Int?
+  outputTokens Int?
+  durationMs   Int
+  outcome      String // ok | invalid-output | unavailable | timeout | too-long | error
+  error        String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

@@ -22,11 +22,15 @@ export class JobsService {
   }
 
   async create(userId: string, input: CreateJobInput): Promise<Job> {
+    const now = new Date();
+    // A job saved with its post is analysed in the background (see ExtractionWorker).
+    const queue = input.rawText.trim() !== '';
     const job = await this.prisma.job.create({
       data: {
         ...input,
         userId,
-        appliedAt: input.status === 'SAVED' ? null : new Date(),
+        appliedAt: input.status === 'SAVED' ? null : now,
+        ...(queue && { extractionStatus: 'QUEUED', extractionQueuedAt: now }),
       },
     });
     return toJobDto(job);
@@ -40,6 +44,15 @@ export class JobsService {
     if (salaryMin != null && salaryMax != null && salaryMin > salaryMax) {
       // Same wording as the shared schema, with Nest's "field: " prefix.
       throw new BadRequestException(['salaryMax: Must not be lower than the starting salary']);
+    }
+
+    // Without its title or company a job is only identifiable by its post, so one must stay.
+    const merged = { ...current, ...input };
+    const missingNames = merged.title == null || merged.company == null;
+    if (missingNames && merged.rawText.trim() === '') {
+      throw new BadRequestException([
+        'rawText: Paste the job post, or fill in the title and company',
+      ]);
     }
 
     // appliedAt records when the user first applied; later moves keep it.

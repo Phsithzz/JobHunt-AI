@@ -20,11 +20,11 @@ function JobCard({ job, onMove }: { job: Job; onMove: (status: JobStatus) => voi
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950">
       <Link href={`/jobs/${job.id}`} className="font-medium hover:underline">
-        {job.title}
+        {job.title ?? 'Untitled job'}
       </Link>
       <span className="text-sm text-zinc-600 dark:text-zinc-400">{job.company}</span>
       <label className="flex items-center gap-2 text-sm">
-        <span className="sr-only">Status of {job.title}</span>
+        <span className="sr-only">Status of {job.title ?? 'Untitled job'}</span>
         <select
           value={job.status}
           onChange={(event) => onMove(event.target.value as JobStatus)}
