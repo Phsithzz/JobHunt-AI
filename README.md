@@ -5,20 +5,21 @@ Paste a job post, let a **local LLM (Ollama)** pull out what it actually asks fo
 against facts from your own projects. Every claim the AI makes must point at a fact you stored,
 so it cannot invent experience you don't have.
 
-> **Status: Milestone 1 (accounts and the job board).** You can sign up, sign in, and track the
-> jobs you are applying to on a status board. No AI features yet — they start in Milestone 2.
-> See the [roadmap](#roadmap).
+> **Status: Milestone 2 (AI reads the job post).** Paste a job ad and a local model analyses it
+> in the background: skills, experience, salary, location and work mode, and it fills in the
+> title and company for you. Matching against your projects comes next (M3). See the
+> [roadmap](#roadmap).
 
 ## Stack
 
-| Part      | Tech                                                                        |
-| --------- | --------------------------------------------------------------------------- |
-| Web       | Next.js 16 (App Router, Cache Components, `proxy.ts`), React 19, Tailwind 4 |
-| Data      | TanStack Query 5 on the client, a small `fetch` client shared by every call |
-| API       | NestJS 12, Prisma 7, PostgreSQL 17 + pgvector, `@nestjs/jwt`, throttler     |
-| Shared    | Zod 4 schemas in `packages/shared`: forms, api validation and OpenAPI docs  |
-| AI (soon) | Ollama on the local machine, behind an `LlmProvider` interface              |
-| Tooling   | pnpm workspaces, Jest + Supertest, oxlint / ESLint, Prettier, Docker, CI    |
+| Part    | Tech                                                                        |
+| ------- | --------------------------------------------------------------------------- |
+| Web     | Next.js 16 (App Router, Cache Components, `proxy.ts`), React 19, Tailwind 4 |
+| Data    | TanStack Query 5 on the client, a small `fetch` client shared by every call |
+| API     | NestJS 12, Prisma 7, PostgreSQL 17 + pgvector, `@nestjs/jwt`, throttler     |
+| Shared  | Zod 4 schemas in `packages/shared`: forms, api validation and OpenAPI docs  |
+| AI      | Ollama (`qwen3.5:4b`) on the local GPU, behind an `LlmProvider` interface   |
+| Tooling | pnpm workspaces, Jest + Supertest, oxlint / ESLint, Prettier, Docker, CI    |
 
 ## What works today
 
@@ -31,8 +32,35 @@ so it cannot invent experience you don't have.
   answers 404, exactly like one that does not exist.
 - **OpenAPI docs** at http://localhost:3000/api/docs, generated from the same Zod schemas the api
   validates with (no DTO classes).
-- **Tests:** 42 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
-  api and the web client — all run in GitHub Actions.
+- **AI analysis of a pasted post:** save a job with just the ad text. A background worker sends
+  it to Ollama with the extraction schema as the output `format`, validates the answer with Zod,
+  and stores it. The card fills in its title, company and salary (only fields that are still
+  empty, so nothing you typed is overwritten). The job page shows required and preferred
+  skills, experience, salary, location and work mode, with Re-analyse and a notice when the post
+  changed afterwards. Every model call is logged with tokens and time.
+- **Tests:** 62 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
+  api and the web client — all run in GitHub Actions. Tests use a fake model; none reach Ollama.
+
+### How the AI analysis works
+
+```
+paste ad ─► POST /api/jobs ─► job QUEUED ─► ExtractionWorker ─► Ollama /api/chat
+                                  ▲            (one at a time)   format = JSON schema
+web polls every 2.5 s ────────────┘                 │
+                                                    ▼
+                         Zod check ─► DONE (fill empty fields) or FAILED (+ message)
+```
+
+- **Why a queue, not one long request:** a 4B model on a 4 GB GPU takes 20–40 s per post, which
+  is longer than the web proxy waits (30 s). The api answers `202` at once and the page polls,
+  so closing the tab loses nothing, and the GPU handles one post at a time.
+- **Model choice:** `qwen3.5:4b` and `qwen3.5:2b` were compared on 8 posts (3 real ads). The 2b
+  is 4–5× faster but mixed up skills on a long, noisy real ad; the 4b scored 8.9/9.
+- **Guard rails:** the ad goes in the user message only, never in the instructions. Output that
+  does not fit the schema is rejected, and a post that fills the model's context is refused
+  instead of half-read. Re-analysing is limited to 10 a minute per user.
+- **Measuring:** `pnpm --filter @jobhunt/api eval:extract` scores the model on sample posts (put
+  your own in the gitignored `apps/api/eval/private/`). Latest run: 8/8 valid, 8.93/9.
 
 ### How sign-in works
 
@@ -67,7 +95,8 @@ browser ──► Next.js (:3000) ──/api/*──► NestJS (:3001) ──►
 | POST   | `/api/auth/logout`             | ends this device's session             |
 | GET    | `/api/auth/me`                 | the signed-in user                     |
 | GET    | `/api/jobs?status=APPLIED`     | your jobs, most recently updated first |
-| POST   | `/api/jobs`                    | add a job                              |
+| POST   | `/api/jobs`                    | add a job; with ad text it is queued   |
+| POST   | `/api/jobs/:id/extract`        | (re-)analyse the post; 202, 10/minute  |
 | GET    | `/api/jobs/:id`                |                                        |
 | PATCH  | `/api/jobs/:id`                | `null` clears an optional field        |
 | DELETE | `/api/jobs/:id`                |                                        |
@@ -75,7 +104,9 @@ browser ──► Next.js (:3000) ──/api/*──► NestJS (:3001) ──►
 
 ## Run it
 
-Requirements: Node 24+, pnpm 12, Docker Desktop.
+Requirements: Node 24+, pnpm 12, Docker Desktop, and [Ollama](https://ollama.com) running on the
+host with the model pulled: `ollama pull qwen3.5:4b-q4_K_M` (about 3.3 GB). Without Ollama the
+app still works; analyses fail with a clear message and can be retried.
 
 ### Everything in Docker
 
@@ -103,16 +134,21 @@ pnpm dev                                    # api on :3001, web on :3000
 
 ### Environment (api)
 
-| Variable                      | Default | Meaning                                        |
-| ----------------------------- | ------- | ---------------------------------------------- |
-| `DATABASE_URL`                |         | required                                       |
-| `JWT_ACCESS_SECRET`           |         | required, at least 32 characters               |
-| `COOKIE_SECURE`               | `false` | `true` behind HTTPS                            |
-| `ACCESS_TOKEN_TTL_SECONDS`    | `900`   |                                                |
-| `REFRESH_TOKEN_TTL_DAYS`      | `7`     |                                                |
-| `REFRESH_REUSE_GRACE_SECONDS` | `30`    | how long a just-rotated refresh token is valid |
-| `TRUST_PROXY_HOPS`            | `0`     | trusted proxies that may set X-Forwarded-For   |
-| `NODE_ENV`                    |         | `production` turns the OpenAPI docs off        |
+| Variable                      | Default                  | Meaning                                        |
+| ----------------------------- | ------------------------ | ---------------------------------------------- |
+| `DATABASE_URL`                |                          | required                                       |
+| `JWT_ACCESS_SECRET`           |                          | required, at least 32 characters               |
+| `COOKIE_SECURE`               | `false`                  | `true` behind HTTPS                            |
+| `ACCESS_TOKEN_TTL_SECONDS`    | `900`                    |                                                |
+| `REFRESH_TOKEN_TTL_DAYS`      | `7`                      |                                                |
+| `REFRESH_REUSE_GRACE_SECONDS` | `30`                     | how long a just-rotated refresh token is valid |
+| `TRUST_PROXY_HOPS`            | `0`                      | trusted proxies that may set X-Forwarded-For   |
+| `OLLAMA_URL`                  | `http://localhost:11434` | Docker: `host.docker.internal`                 |
+| `OLLAMA_MODEL`                | `qwen3.5:4b-q4_K_M`      |                                                |
+| `OLLAMA_NUM_CTX`              | `8192`                   | context tokens; longer posts are refused       |
+| `OLLAMA_TIMEOUT_MS`           | `180000`                 |                                                |
+| `EXTRACTION_WORKER`           | `on`                     | `off` stops the background worker (tests)      |
+| `NODE_ENV`                    |                          | `production` turns the OpenAPI docs off        |
 
 The app refuses to start when a required variable is missing.
 
@@ -150,7 +186,7 @@ docker-compose.yml
 | --- | --------------------------------------------------------------------------- |
 | M0  | Monorepo, Docker Compose, health check, CI ✅                               |
 | M1  | Auth (JWT + rotating refresh token), jobs CRUD, status board, OpenAPI ✅    |
-| M2  | `LlmProvider` + Ollama, extract structured requirements from a job post     |
+| M2  | `LlmProvider` + Ollama, extract structured requirements from a job post ✅  |
 | M3  | Evidence facts, job ↔ profile matching, citation check against stored facts |
 | M4  | Streaming chat over SSE                                                     |
 | M5  | MCP server so Claude Code / Desktop can read jobs and facts                 |

@@ -29,6 +29,13 @@ services:
       # Local development only. Set your own when running anywhere else.
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-secret-change-me-0123456789abcdef}
       COOKIE_SECURE: 'false' # plain http on localhost; true behind HTTPS
+      # Ollama runs on the host (it needs the GPU). host.docker.internal reaches it even though
+      # Ollama only listens on 127.0.0.1, so it is not exposed to the network.
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b-q4_K_M}
+      EXTRACTION_WORKER: 'on'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway' # Docker Desktop has it already; Linux needs this
     # No published port: only the web app (and other containers) can reach the api, so nothing
     # reaches it without going through the web app's /api proxy. Docs: localhost:3000/api/docs.
     expose:
