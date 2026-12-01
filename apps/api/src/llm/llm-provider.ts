@@ -11,6 +11,14 @@ export interface LlmUsage {
   durationMs: number;
 }
 
+export interface LlmChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+/** A streamed answer: text pieces as they are written, then what the call cost. */
+export type LlmChatChunk = { type: 'delta'; text: string } | { type: 'done'; usage: LlmUsage };
+
 /**
  * Everything the app asks of a language model goes through this interface, so a hosted model
  * (M7) can replace the local one without touching the callers.
@@ -18,4 +26,10 @@ export interface LlmUsage {
 export interface LlmProvider {
   /** Reads a job post. Throws an LlmError subclass on failure. */
   extractJob(text: string): Promise<{ data: JobExtraction; usage: LlmUsage }>;
+
+  /**
+   * Streams an answer. Throws an LlmError subclass on failure; when `signal` aborts, the call
+   * stops and the abort error is thrown as is.
+   */
+  chat(messages: LlmChatMessage[], signal: AbortSignal): AsyncIterable<LlmChatChunk>;
 }
