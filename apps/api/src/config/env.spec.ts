@@ -22,7 +22,18 @@ describe('validateEnv', () => {
       REFRESH_TOKEN_TTL_DAYS: 7,
       REFRESH_REUSE_GRACE_SECONDS: 30,
       TRUST_PROXY_HOPS: 0, // X-Forwarded-For is ignored unless a trusted proxy is declared
+      OLLAMA_URL: 'http://localhost:11434',
+      OLLAMA_MODEL: 'qwen3.5:4b-q4_K_M',
+      OLLAMA_NUM_CTX: 8192,
+      OLLAMA_TIMEOUT_MS: 180000,
+      EXTRACTION_WORKER: 'on',
     });
+  });
+
+  it('only accepts on or off for EXTRACTION_WORKER', () => {
+    expect(() => validateEnv({ ...minimal, EXTRACTION_WORKER: 'maybe' })).toThrow(
+      /EXTRACTION_WORKER/,
+    );
   });
 
   it('reads COOKIE_SECURE and PORT from strings', () => {

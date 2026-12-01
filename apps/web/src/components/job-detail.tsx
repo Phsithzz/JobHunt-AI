@@ -6,7 +6,9 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError } from '@/lib/api/core';
 import { deleteJob, getJob } from '@/lib/api/jobs';
+import { jobTitle, pollInterval } from '@/lib/extraction';
 import { ApiErrorBox } from './api-error-box';
+import { ExtractionPanel } from './extraction-panel';
 import { JOBS_KEY } from './job-board';
 import { JobForm } from './job-form';
 
@@ -22,7 +24,11 @@ export function JobDetail() {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
 
-  const job = useQuery({ queryKey: ['jobs', id], queryFn: ({ signal }) => getJob(id, signal) });
+  const job = useQuery({
+    queryKey: ['jobs', id],
+    queryFn: ({ signal }) => getJob(id, signal),
+    refetchInterval: (query) => pollInterval(query.state.data),
+  });
   const remove = useMutation({
     mutationFn: () => deleteJob(id),
     onSuccess: async () => {
@@ -52,8 +58,10 @@ export function JobDetail() {
       {backLink}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{job.data.title}</h1>
-          <p className="text-zinc-600 dark:text-zinc-400">{job.data.company}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{jobTitle(job.data)}</h1>
+          {job.data.company && (
+            <p className="text-zinc-600 dark:text-zinc-400">{job.data.company}</p>
+          )}
           {job.data.sourceUrl && (
             <a
               href={job.data.sourceUrl}
@@ -94,8 +102,10 @@ export function JobDetail() {
         )}
       </div>
       {remove.isError && <ApiErrorBox error={remove.error} />}
-      {/* Keyed by id, not updatedAt: a save must not remount the form and lose its "Saved" note. */}
-      <JobForm key={job.data.id} mode="edit" job={job.data} />
+      <ExtractionPanel job={job.data} />
+      {/* Keyed by id and analysis time, not updatedAt: a save keeps the form (and its "Saved"
+          note), while a finished analysis remounts it so the filled title and company show. */}
+      <JobForm key={`${job.data.id}:${job.data.extractedAt ?? ''}`} mode="edit" job={job.data} />
     </>
   );
 }

@@ -25,8 +25,9 @@ function readForm(form: HTMLFormElement, editing: boolean) {
   const optionalText = (name: string) => text(name) || empty;
   const optionalInt = (name: string) => (text(name) === '' ? empty : Number(text(name)));
   return {
-    title: text('title'),
-    company: text('company'),
+    // Optional: with a pasted post the AI fills them in (only while they are still empty).
+    title: optionalText('title'),
+    company: optionalText('company'),
     sourceUrl: optionalText('sourceUrl'),
     rawText: String(data.get('rawText') ?? ''),
     salaryMin: optionalInt('salaryMin'),
@@ -104,18 +105,35 @@ export function JobForm(props: Props) {
     </label>
   );
 
+  const postField = field(
+    'rawText',
+    editing ? 'Job post' : 'Job post (paste the whole ad)',
+    <textarea
+      name="rawText"
+      rows={editing ? 8 : 12}
+      defaultValue={job?.rawText}
+      placeholder={
+        editing ? undefined : 'Paste the job ad here. The AI reads it in the background.'
+      }
+      className={inputClass}
+    />,
+  );
+  const optionalHint = ' (optional when you paste the post)';
+
   return (
     <form onSubmit={onSubmit} noValidate className="flex max-w-2xl flex-col gap-4">
+      {/* Creating: the post comes first, because it is often all the user needs to give. */}
+      {!editing && postField}
       <div className="grid gap-4 sm:grid-cols-2">
         {field(
           'title',
-          'Job title',
-          <input name="title" defaultValue={job?.title} className={inputClass} />,
+          `Job title${optionalHint}`,
+          <input name="title" defaultValue={job?.title ?? ''} className={inputClass} />,
         )}
         {field(
           'company',
-          'Company',
-          <input name="company" defaultValue={job?.company} className={inputClass} />,
+          `Company${optionalHint}`,
+          <input name="company" defaultValue={job?.company ?? ''} className={inputClass} />,
         )}
       </div>
       {field(
@@ -166,11 +184,7 @@ export function JobForm(props: Props) {
             </select>,
           )}
       </div>
-      {field(
-        'rawText',
-        'Job post text (paste it here)',
-        <textarea name="rawText" rows={8} defaultValue={job?.rawText} className={inputClass} />,
-      )}
+      {editing && postField}
       {field(
         'notes',
         'Notes (optional)',

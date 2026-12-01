@@ -1,12 +1,19 @@
 import { z } from 'zod';
+import { extractionStatusSchema, jobExtractionSchema } from './extraction';
+
+/** A pasted post at least this long can stand in for the title and company (the AI fills them). */
+export const MIN_POST_CHARS = 50;
 
 /** Board columns, in display order. */
 export const JOB_STATUSES = ['SAVED', 'APPLIED', 'INTERVIEW', 'OFFER', 'REJECTED'] as const;
 export const jobStatusSchema = z.enum(JOB_STATUSES);
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 
-const title = z.string().trim().min(1).max(200);
-const company = z.string().trim().min(1).max(200);
+/** Longest title or company a job holds; the analysis does not fill longer ones. */
+export const MAX_NAME_CHARS = 200;
+
+const title = z.string().trim().min(1).max(MAX_NAME_CHARS);
+const company = z.string().trim().min(1).max(MAX_NAME_CHARS);
 // Only http(s): a pasted `javascript:` link must never become a clickable href.
 const sourceUrl = z.url({ protocol: /^https?$/ }).max(2000);
 const rawText = z.string().max(20_000);
@@ -21,10 +28,12 @@ const salaryIssue = {
   path: ['salaryMax'],
 };
 
+const POST_OR_NAMES = 'Paste the job post, or fill in the title and company';
+
 export const createJobSchema = z
   .object({
-    title,
-    company,
+    title: title.optional(),
+    company: company.optional(),
     sourceUrl: sourceUrl.optional(),
     rawText: rawText.default(''),
     salaryMin: salary.optional(),
@@ -32,13 +41,19 @@ export const createJobSchema = z
     notes: notes.optional(),
     status: jobStatusSchema.default('SAVED'),
   })
+  .refine(
+    ({ title, company, rawText }) =>
+      (title !== undefined && company !== undefined) || rawText.trim().length >= MIN_POST_CHARS,
+    { error: POST_OR_NAMES, path: ['rawText'] },
+  )
   .refine(salaryInOrder, salaryIssue);
 
 /** Every field optional; `null` clears an optional field. The salary check runs only when both are sent. */
 export const updateJobSchema = z
   .object({
-    title: title.optional(),
-    company: company.optional(),
+    // null clears them; the api only allows that while the job still has its post text.
+    title: title.nullable().optional(),
+    company: company.nullable().optional(),
     sourceUrl: sourceUrl.nullable().optional(),
     rawText: rawText.optional(),
     salaryMin: salary.nullable().optional(),
@@ -52,8 +67,9 @@ export const updateJobSchema = z
 /** A job as the api returns it. Dates are ISO strings; the owner id is never sent. */
 export const jobSchema = z.object({
   id: z.string(),
-  title: z.string(),
-  company: z.string(),
+  // null until the user types them or the AI fills them from the post
+  title: z.string().nullable(),
+  company: z.string().nullable(),
   sourceUrl: z.string().nullable(),
   rawText: z.string(),
   salaryMin: z.int().nullable(),
@@ -63,6 +79,12 @@ export const jobSchema = z.object({
   notes: z.string().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
+  extractionStatus: extractionStatusSchema,
+  extraction: jobExtractionSchema.nullable(),
+  extractionError: z.string().nullable(),
+  extractedAt: z.iso.datetime().nullable(),
+  /** The post text changed after the analysis, or the stored result no longer fits the schema. */
+  extractionStale: z.boolean(),
 });
 
 export const jobListSchema = z.array(jobSchema);

@@ -8,6 +8,7 @@ import {
   type UpdateJobInput,
 } from '@jobhunt/shared';
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { z } from 'zod';
 import { CurrentUserId } from '../auth/current-user.decorator';
 import { ACCESS_COOKIE_AUTH } from '../swagger';
@@ -47,6 +48,14 @@ export class JobsController {
     @Body({ schema: updateJobSchema }) input: UpdateJobInput,
   ): Promise<Job> {
     return this.jobs.update(userId, id, input);
+  }
+
+  /** Queues the post for (re-)analysis; the result arrives later on GET /jobs/:id. */
+  @Post(':id/extract')
+  @HttpCode(202)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } }) // each call can cost ~30 s of GPU time
+  extract(@CurrentUserId() userId: string, @Param('id') id: string): Promise<Job> {
+    return this.jobs.queueExtraction(userId, id);
   }
 
   @Delete(':id')

@@ -15,7 +15,12 @@ describe('GET /api/health (e2e)', () => {
     queryRaw.mockReset();
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
-      .useValue({ $queryRaw: queryRaw, $disconnect: jest.fn() })
+      .useValue({
+        $queryRaw: queryRaw,
+        $disconnect: jest.fn(),
+        // the extraction worker re-queues interrupted jobs at startup
+        job: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      })
       .compile();
 
     app = configureApp(moduleRef.createNestApplication());

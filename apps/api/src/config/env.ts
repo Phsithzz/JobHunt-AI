@@ -12,6 +12,13 @@ const envSchema = z.object({
   // How many proxies in front of the api may set X-Forwarded-For. 0: use the socket address,
   // because a header any client can send must not decide the rate-limit key.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+  // Local LLM (Ollama). In Docker the api reaches the host at host.docker.internal.
+  OLLAMA_URL: z.url().default('http://localhost:11434'),
+  OLLAMA_MODEL: z.string().min(1).default('qwen3.5:4b-q4_K_M'),
+  OLLAMA_NUM_CTX: z.coerce.number().int().min(2048).default(8192),
+  OLLAMA_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000),
+  // off: no background loop (tests call runOnce() themselves)
+  EXTRACTION_WORKER: z.enum(['on', 'off']).default('on'),
 });
 
 export type Env = z.infer<typeof envSchema>;

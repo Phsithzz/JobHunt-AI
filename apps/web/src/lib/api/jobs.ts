@@ -26,3 +26,7 @@ export const updateJob = (id: string, input: UpdateJobInput) =>
   api(jobPath(id), { method: 'PATCH', body: input, schema: jobSchema });
 
 export const deleteJob = (id: string) => api<void>(jobPath(id), { method: 'DELETE' });
+
+/** Queues the post for (re-)analysis. The api answers 202 at once; the result comes by polling. */
+export const extractJob = (id: string) =>
+  api(`${jobPath(id)}/extract`, { method: 'POST', schema: jobSchema });

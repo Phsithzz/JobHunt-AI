@@ -1,0 +1,18 @@
+{
+  "id": "en-data-intern",
+  "text": "Software Engineering Intern (6 months) - Data Platform\nNorthwind Retail Group, Bangkok (Silom office), on-site\nAllowance: 15,000 THB per month\n\nResponsibilities\n- Help build data pipelines in Python and SQL\n- Write dbt models and Airflow DAGs under mentor guidance\n- Create dashboards in Power BI\n\nRequirements\n- Final-year student or fresh graduate in Computer Science, Statistics or related fields\n- Basic Python and SQL\n- Willing to learn cloud tools (GCP)\n\nBonus points\n- Experience with pandas or Spark\n- Interest in retail analytics",
+  "expected": {
+    "title": ["intern"],
+    "company": ["northwind"],
+    "yearsMin": [0, null],
+    "salaryMin": [15000],
+    "salaryMax": [15000, null],
+    "currency": ["THB"],
+    "period": ["month"],
+    "workMode": ["onsite"],
+    "location": ["bangkok", "silom"],
+    "required": ["python", "sql"],
+    "preferred": ["pandas", "spark"],
+    "allowed": ["dbt", "airflow", "power bi", "gcp", "data pipelines", "retail analytics"]
+  }
+}

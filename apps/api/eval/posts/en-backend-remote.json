@@ -1,0 +1,31 @@
+{
+  "id": "en-backend-remote",
+  "text": "Backend Engineer (NestJS) - Remote (APAC)\nCompany: Lumen Ledger Pte. Ltd. (Singapore)\n\nAbout us: Lumen Ledger builds reconciliation software for mid-size accounting firms across Southeast Asia. We are a team of 14 engineers working fully remote.\n\nWhat you'll do\n- Build and maintain services in NestJS and TypeScript\n- Design PostgreSQL schemas and write efficient queries with Prisma\n- Own CI/CD pipelines on GitHub Actions and deploy to AWS (ECS, RDS)\n- Participate in on-call rotation (1 week every 6 weeks)\n\nWhat we're looking for\n- 2+ years of professional backend experience with Node.js\n- Strong TypeScript skills\n- Experience with relational databases (PostgreSQL preferred)\n- Comfortable writing automated tests (Jest)\n- Good written English; we work async across time zones\n\nNice to have\n- Experience with Kafka or other message queues\n- Exposure to financial or accounting domains\n- Docker and Kubernetes\n\nCompensation: USD 3,000 - 4,200 per month, paid monthly. Fully remote; must be within UTC+7 to UTC+9.\nType: Full-time",
+  "expected": {
+    "title": ["backend engineer"],
+    "company": ["lumen ledger"],
+    "yearsMin": [2],
+    "salaryMin": [3000],
+    "salaryMax": [4200],
+    "currency": ["USD"],
+    "period": ["month"],
+    "workMode": ["remote"],
+    "location": [null, "remote", "apac", "singapore", "utc"],
+    "required": ["node.js", "typescript", "jest", ["postgresql", "sql", "relational databases"]],
+    "preferred": ["kafka", "docker", "kubernetes"],
+    "allowed": [
+      "nestjs",
+      "prisma",
+      "github actions",
+      "aws",
+      "ecs",
+      "rds",
+      "ci/cd",
+      "english",
+      "message queues",
+      "postgresql",
+      "sql",
+      "relational databases"
+    ]
+  }
+}

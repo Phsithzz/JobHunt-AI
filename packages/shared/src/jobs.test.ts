@@ -1,4 +1,81 @@
-import { createJobSchema, JOB_STATUSES, jobStatusSchema, updateJobSchema } from './jobs';
+import {
+  createJobSchema,
+  JOB_STATUSES,
+  jobSchema,
+  jobStatusSchema,
+  MIN_POST_CHARS,
+  updateJobSchema,
+} from './jobs';
+
+describe('paste-only jobs', () => {
+  const post = 'Junior Flutter developer wanted. Dart, Git, GetX. Bangkok office.'; // 65 chars
+
+  it('createJobSchema accepts a pasted post without title or company', () => {
+    expect(post.length).toBeGreaterThanOrEqual(MIN_POST_CHARS);
+    const job = createJobSchema.parse({ rawText: post });
+    expect(job.title).toBeUndefined();
+    expect(job.company).toBeUndefined();
+  });
+
+  it('createJobSchema rejects neither post nor title/company', () => {
+    const result = createJobSchema.safeParse({ title: 'Dev' });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toContainEqual(
+      expect.objectContaining({
+        path: ['rawText'],
+        message: 'Paste the job post, or fill in the title and company',
+      }),
+    );
+  });
+
+  it('createJobSchema rejects a 49-character post with no title', () => {
+    expect(createJobSchema.safeParse({ rawText: 'x'.repeat(49) }).success).toBe(false);
+  });
+
+  it('createJobSchema still accepts title and company without a post', () => {
+    expect(createJobSchema.safeParse({ title: 'Dev', company: 'Acme' }).success).toBe(true);
+  });
+
+  it('updateJobSchema accepts title: null', () => {
+    expect(updateJobSchema.parse({ title: null })).toEqual({ title: null });
+  });
+
+  it('jobSchema accepts a job with a null title and a DONE extraction', () => {
+    const now = new Date().toISOString();
+    const job = {
+      id: 'j1',
+      title: null,
+      company: null,
+      sourceUrl: null,
+      rawText: post,
+      salaryMin: null,
+      salaryMax: null,
+      status: 'SAVED',
+      appliedAt: null,
+      notes: null,
+      createdAt: now,
+      updatedAt: now,
+      extractionStatus: 'DONE',
+      extraction: {
+        title: 'Junior Flutter developer',
+        company: null,
+        seniority: 'junior',
+        employmentType: 'unknown',
+        yearsOfExperienceMin: null,
+        yearsOfExperienceMax: null,
+        salary: { min: null, max: null, currency: null, period: null },
+        location: 'Bangkok',
+        workMode: 'onsite',
+        requiredSkills: ['Flutter', 'Dart'],
+        preferredSkills: [],
+      },
+      extractionError: null,
+      extractedAt: now,
+      extractionStale: false,
+    };
+    expect(jobSchema.parse(job)).toEqual(job);
+  });
+});
 
 describe('createJobSchema', () => {
   it('fills in the defaults', () => {
