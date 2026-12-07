@@ -1,4 +1,9 @@
-import { jobExtractionSchema, type JobExtraction } from '@jobhunt/shared';
+import {
+  jobExtractionSchema,
+  matchOutputSchema,
+  type JobExtraction,
+  type MatchOutput,
+} from '@jobhunt/shared';
 import {
   LlmError,
   LlmInputTooLongError,
@@ -8,7 +13,7 @@ import {
   LlmUnavailableError,
 } from './llm-errors';
 import { toOllamaFormat } from './ollama-format';
-import type { LlmChatChunk } from './llm-provider';
+import type { LlmChatChunk, LlmChatMessage } from './llm-provider';
 import { OllamaProvider } from './ollama.provider';
 
 const extraction: JobExtraction = {
@@ -309,5 +314,72 @@ describe('OllamaProvider.chat', () => {
         ),
       ),
     ).rejects.toBeInstanceOf(LlmTimeoutError);
+  });
+});
+
+describe('OllamaProvider.matchJob', () => {
+  const verdicts: MatchOutput = {
+    verdicts: [{ skill: 'S1', facts: ['F2'], reason: 'Built the app in Flutter.' }],
+  };
+  const messages: LlmChatMessage[] = [
+    { role: 'system', content: 'rules' },
+    { role: 'user', content: 'Skills the job asks for:\nS1 (required): Flutter' },
+  ];
+
+  it('sends the match schema as format with temperature 0 and num_predict 1536', async () => {
+    const fetchImpl = replyWith(ollamaReply(JSON.stringify(verdicts)));
+
+    await provider(fetchImpl).matchJob(messages);
+
+    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(init.body as string);
+    expect(url).toBe('http://ollama.test:11434/api/chat');
+    expect(body).toMatchObject({
+      model: 'qwen3.5:4b-q4_K_M',
+      stream: false,
+      think: false,
+      keep_alive: '10m',
+      options: { temperature: 0, num_ctx: 8192, num_predict: 1536 },
+      messages,
+    });
+    expect(body.format).toEqual(toOllamaFormat(matchOutputSchema));
+  });
+
+  it('returns validated verdicts and usage', async () => {
+    const fetchImpl = replyWith(ollamaReply(JSON.stringify(verdicts)));
+
+    const result = await provider(fetchImpl).matchJob(messages);
+
+    expect(result.data).toEqual(verdicts);
+    expect(result.usage).toEqual({
+      model: 'qwen3.5:4b-q4_K_M',
+      promptTokens: 900,
+      outputTokens: 210,
+      durationMs: 21_500,
+    });
+  });
+
+  it('an answer that does not fit the schema is LlmInvalidOutputError', async () => {
+    const wrongLabel = { verdicts: [{ skill: 'Flutter', facts: ['cmx1'], reason: '' }] };
+    await expect(
+      provider(replyWith(ollamaReply(JSON.stringify(wrongLabel)))).matchJob(messages),
+    ).rejects.toBeInstanceOf(LlmInvalidOutputError);
+    await expect(
+      provider(replyWith(ollamaReply('not json'))).matchJob(messages),
+    ).rejects.toBeInstanceOf(LlmInvalidOutputError);
+  });
+
+  it('a full context is LlmInputTooLongError', async () => {
+    const full = ollamaReply(JSON.stringify(verdicts), { prompt_eval_count: 8000 });
+    await expect(provider(replyWith(full)).matchJob(messages)).rejects.toBeInstanceOf(
+      LlmInputTooLongError,
+    );
+  });
+
+  it('maps a 404 to LlmModelMissingError like the extraction', async () => {
+    const missing = new Response('model "x" not found', { status: 404 });
+    await expect(provider(replyWith(missing)).matchJob(messages)).rejects.toBeInstanceOf(
+      LlmModelMissingError,
+    );
   });
 });

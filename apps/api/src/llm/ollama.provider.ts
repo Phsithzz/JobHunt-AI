@@ -1,4 +1,11 @@
-import { jobExtractionSchema, type JobExtraction } from '@jobhunt/shared';
+import {
+  jobExtractionSchema,
+  matchOutputSchema,
+  type JobExtraction,
+  type MatchOutput,
+} from '@jobhunt/shared';
+import type { z } from 'zod';
+import { MATCH_NUM_PREDICT } from '../match/match-prompt';
 import { extractionSystemPrompt, extractionUserMessage } from './extraction-prompt';
 import {
   LlmInputTooLongError,
@@ -41,14 +48,40 @@ interface OllamaChatResponse {
   total_duration?: number; // nanoseconds
 }
 
-/** Calls a local Ollama server's /api/chat with a JSON-schema `format`, so the answer has the extraction shape. */
+/**
+ * Calls a local Ollama server's /api/chat. Extraction and matching send a JSON-schema `format`,
+ * so the answer has the shape the app expects; the chat streams plain text.
+ */
 export class OllamaProvider implements LlmProvider {
   private readonly format = toOllamaFormat(jobExtractionSchema);
+  private readonly matchFormat = toOllamaFormat(matchOutputSchema);
   private readonly systemPrompt = extractionSystemPrompt(JSON.stringify(this.format));
 
   constructor(private readonly options: OllamaOptions) {}
 
-  async extractJob(text: string): Promise<{ data: JobExtraction; usage: LlmUsage }> {
+  extractJob(text: string): Promise<{ data: JobExtraction; usage: LlmUsage }> {
+    return this.structured(jobExtractionSchema, this.format, {}, [
+      { role: 'system', content: this.systemPrompt },
+      { role: 'user', content: extractionUserMessage(text) },
+    ]);
+  }
+
+  matchJob(messages: LlmChatMessage[]): Promise<{ data: MatchOutput; usage: LlmUsage }> {
+    return this.structured(
+      matchOutputSchema,
+      this.matchFormat,
+      { num_predict: MATCH_NUM_PREDICT },
+      messages,
+    );
+  }
+
+  /** One non-streaming call whose answer must be JSON that fits `schema`. */
+  private async structured<T>(
+    schema: z.ZodType<T>,
+    format: Record<string, unknown>,
+    extraOptions: Record<string, number>,
+    messages: LlmChatMessage[],
+  ): Promise<{ data: T; usage: LlmUsage }> {
     const { url, model, numCtx, timeoutMs } = this.options;
     const fetchImpl = this.options.fetchImpl ?? fetch;
     const started = Date.now();
@@ -64,13 +97,10 @@ export class OllamaProvider implements LlmProvider {
           model,
           stream: false,
           think: false,
-          format: this.format,
+          format,
           keep_alive: '10m',
-          options: { temperature: 0, num_ctx: numCtx },
-          messages: [
-            { role: 'system', content: this.systemPrompt },
-            { role: 'user', content: extractionUserMessage(text) },
-          ],
+          options: { temperature: 0, num_ctx: numCtx, ...extraOptions },
+          messages,
         }),
       });
     } catch (error) {
@@ -101,7 +131,7 @@ export class OllamaProvider implements LlmProvider {
     } catch {
       throw new LlmInvalidOutputError('The model did not return JSON', content);
     }
-    const parsed = jobExtractionSchema.safeParse(json);
+    const parsed = schema.safeParse(json);
     if (!parsed.success) {
       throw new LlmInvalidOutputError(
         `The model's JSON does not fit: ${parsed.error.message}`,

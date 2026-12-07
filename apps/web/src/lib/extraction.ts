@@ -7,11 +7,12 @@ export function isAnalysing(status: ExtractionStatus): boolean {
   return status === 'QUEUED' || status === 'RUNNING';
 }
 
-/** For TanStack Query's refetchInterval: poll only while something is being analysed. */
+/** For TanStack Query's refetchInterval: poll only while an analysis or a match is running. */
 export function pollInterval(data: Job | Job[] | undefined): number | false {
   if (!data) return false;
   const jobs = Array.isArray(data) ? data : [data];
-  return jobs.some((job) => isAnalysing(job.extractionStatus)) ? ANALYSIS_POLL_MS : false;
+  const busy = (job: Job) => isAnalysing(job.extractionStatus) || isAnalysing(job.matchStatus);
+  return jobs.some(busy) ? ANALYSIS_POLL_MS : false;
 }
 
 /** A pasted-only job has no title until the analysis fills it. */

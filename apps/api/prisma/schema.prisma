@@ -11,14 +11,17 @@ datasource db {
 }
 
 model User {
-  id            String         @id @default(cuid())
-  email         String         @unique // stored lowercased (see emailSchema)
-  passwordHash  String
-  createdAt     DateTime       @default(now())
-  jobs          Job[]
-  refreshTokens RefreshToken[]
-  llmCalls      LlmCall[]
-  chatMessages  ChatMessage[]
+  id             String         @id @default(cuid())
+  email          String         @unique // stored lowercased (see emailSchema)
+  passwordHash   String
+  createdAt      DateTime       @default(now())
+  jobs           Job[]
+  refreshTokens  RefreshToken[]
+  llmCalls       LlmCall[]
+  chatMessages   ChatMessage[]
+  facts          EvidenceFact[]
+  // Last time a fact was added, edited or deleted: a match made before it is out of date.
+  factsChangedAt DateTime?
 }
 
 enum RevokeReason {
@@ -80,11 +83,33 @@ model Job {
   extractedAt        DateTime?
   extractedTextHash  String? // SHA-256 of the rawText that was analysed (stale detection)
   extractionQueuedAt DateTime? // FIFO order for the worker
+  matchStatus        ExtractionStatus @default(NONE) // matching the user's facts, same queue
+  matchQueuedAt      DateTime?
+  matchError         String?
+  match              Json? // a JobMatch, checked and scored by the api
+  matchedAt          DateTime?
   llmCalls           LlmCall[]
   chatMessages       ChatMessage[]
 
   @@index([userId, status])
   @@index([extractionStatus, extractionQueuedAt])
+  @@index([matchStatus, matchQueuedAt])
+}
+
+/// One checkable statement about something the user did in a project: the evidence the AI
+/// may cite. Never seeded: real facts live only in the user's own database.
+model EvidenceFact {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project   String
+  statement String
+  source    String? // where it can be checked: a repo, a link, a file
+  tags      String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, project])
 }
 
 /// One call to a language model: what it cost and how it ended.
@@ -94,7 +119,7 @@ model LlmCall {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   jobId        String?
   job          Job?         @relation(fields: [jobId], references: [id], onDelete: SetNull)
-  purpose      String // "job-extraction" or "chat"
+  purpose      String // "job-extraction", "job-match" or "chat"
   model        String
   promptTokens Int?
   outputTokens Int?

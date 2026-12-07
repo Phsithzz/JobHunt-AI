@@ -72,6 +72,11 @@ describe('paste-only jobs', () => {
       extractionError: null,
       extractedAt: now,
       extractionStale: false,
+      matchStatus: 'NONE',
+      match: null,
+      matchError: null,
+      matchedAt: null,
+      matchStale: false,
     };
     expect(jobSchema.parse(job)).toEqual(job);
   });
