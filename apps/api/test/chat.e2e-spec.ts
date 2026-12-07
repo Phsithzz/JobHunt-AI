@@ -1,6 +1,12 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { ChatStreamEvent, JobExtraction } from '@jobhunt/shared';
+import {
+  chatMessageListSchema,
+  chatStreamEventSchema,
+  type ChatStreamEvent,
+  type JobExtraction,
+} from '@jobhunt/shared';
 import request from 'supertest';
+import { ACCESS_COOKIE } from '../src/auth/auth-cookies';
 import { ChatService } from '../src/chat/chat.service';
 import { ExtractionWorker } from '../src/jobs/extraction/extraction.worker';
 import { GpuGate } from '../src/llm/gpu-gate';
@@ -14,6 +20,7 @@ import {
   resetDb,
   type FakeChat,
 } from './support/test-app';
+import { cookieValue } from './support/cookies';
 
 type Agent = ReturnType<typeof request.agent>;
 
@@ -50,6 +57,25 @@ const untilAborted = (signal: AbortSignal) =>
     if (signal.aborted) reject(signal.reason);
     signal.addEventListener('abort', () => reject(signal.reason));
   });
+
+/** The events in an SSE body; `: ping` comments are skipped. */
+function framesOf(body: string): ChatStreamEvent[] {
+  return body
+    .split('\n\n')
+    .filter((frame) => frame.startsWith('event: '))
+    .map((frame) => {
+      const data = frame.split('\n').find((line) => line.startsWith('data: '));
+      return chatStreamEventSchema.parse(JSON.parse(data!.slice('data: '.length)));
+    });
+}
+
+async function eventually(condition: () => Promise<boolean>): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (await condition()) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error('condition never became true');
+}
 
 describe('chat service (e2e)', () => {
   let app: NestExpressApplication;
@@ -316,5 +342,139 @@ describe('chat service (e2e)', () => {
     const started = await chat.start(aliceId, jobId, 'stop');
     await chat.stream(aliceId, started, stop.signal, () => stop.abort());
     expect(gpu.chatActive).toBe(false);
+  });
+
+  describe('routes', () => {
+    const post = (jobId: string, content: string, agent: Agent = alice) =>
+      agent.post(`/api/jobs/${jobId}/chat`).send({ content });
+
+    it('POST chat streams started, delta and done as text/event-stream', async () => {
+      await start(['Flutter ', 'and Dart.']);
+      const jobId = await createJob();
+
+      const res = await post(jobId, 'What does it need?').expect(200);
+
+      expect(res.headers['content-type']).toMatch(/^text\/event-stream/);
+      expect(res.headers['cache-control']).toBe('no-cache, no-transform');
+      expect(res.headers['x-accel-buffering']).toBe('no');
+      const events = framesOf(res.text);
+      expect(events.map((e) => e.type)).toEqual(['started', 'delta', 'delta', 'done']);
+      expect(events[0]).toMatchObject({
+        userMessage: { role: 'USER', content: 'What does it need?' },
+      });
+      expect(events[3]).toMatchObject({
+        message: { role: 'ASSISTANT', content: 'Flutter and Dart.', status: 'DONE' },
+      });
+    });
+
+    it('GET messages lists the conversation oldest first with usage', async () => {
+      await start(['Flutter and Dart.']);
+      const jobId = await createJob();
+      await post(jobId, 'What does it need?').expect(200);
+
+      const res = await alice.get(`/api/jobs/${jobId}/messages`).expect(200);
+
+      expect(chatMessageListSchema.parse(res.body)).toMatchObject([
+        { role: 'USER', content: 'What does it need?', status: 'DONE', usage: null },
+        {
+          role: 'ASSISTANT',
+          content: 'Flutter and Dart.',
+          status: 'DONE',
+          usage: { promptTokens: 1512, outputTokens: 297, durationMs: 34956 },
+        },
+      ]);
+    });
+
+    it('DELETE messages clears it', async () => {
+      await start(['Hi']);
+      const jobId = await createJob();
+      await post(jobId, 'Hello?').expect(200);
+
+      await alice.delete(`/api/jobs/${jobId}/messages`).expect(204);
+
+      expect((await alice.get(`/api/jobs/${jobId}/messages`).expect(200)).body).toEqual([]);
+    });
+
+    it("400 for empty content and 404 for another user's job, as JSON", async () => {
+      await start(['Hi']);
+      const jobId = await createJob();
+      const bob = await signUp('bob@example.com');
+      const bobsJob = await createJob(bob);
+
+      const empty = await post(jobId, '   ').expect(400);
+      expect(empty.headers['content-type']).toMatch(/json/);
+      const other = await post(bobsJob, 'Hello?').expect(404);
+      expect(other.body).toMatchObject({ message: 'Job not found' });
+      await alice.get(`/api/jobs/${bobsJob}/messages`).expect(404);
+      await alice.delete(`/api/jobs/${bobsJob}/messages`).expect(404);
+      expect(await prisma.chatMessage.count()).toBe(0);
+    });
+
+    it('409 while an answer is streaming', async () => {
+      const answer = gate();
+      await start(async function* (): AsyncGenerator<LlmChatChunk> {
+        await answer.opened;
+        yield { type: 'done', usage: FAKE_CHAT_USAGE };
+      });
+      const jobId = await createJob();
+      const first = await chat.start(aliceId, jobId, 'First');
+      const streaming = chat.stream(aliceId, first, new AbortController().signal, () => {});
+
+      const res = await post(jobId, 'Second').expect(409);
+
+      expect(res.body).toMatchObject({ message: 'An answer is still being written' });
+      answer.release();
+      await streaming;
+    });
+
+    it('429 on the 11th message in a minute', async () => {
+      await start(['Hi']);
+      const jobId = await createJob();
+      for (let i = 0; i < 10; i++) await post(jobId, `Question ${i}`).expect(200);
+
+      await post(jobId, 'One too many').expect(429);
+    });
+
+    it('a client that disconnects mid-stream leaves the answer STOPPED', async () => {
+      await start(async function* (
+        _messages: LlmChatMessage[],
+        signal: AbortSignal,
+      ): AsyncGenerator<LlmChatChunk> {
+        yield { type: 'delta', text: 'Part ' };
+        await untilAborted(signal);
+      });
+      const jobId = await createJob();
+      const login = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email: 'alice@example.com', password: 'correct horse battery' });
+      await app.listen(0, '127.0.0.1');
+
+      // A real connection the test can cut, like a browser's Stop or a closed tab.
+      const stop = new AbortController();
+      const res = await fetch(`${await app.getUrl()}/api/jobs/${jobId}/chat`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: `${ACCESS_COOKIE}=${cookieValue(login, ACCESS_COOKIE)}`,
+        },
+        body: JSON.stringify({ content: 'Hello?' }),
+        signal: stop.signal,
+      });
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      let text = '';
+      while (!text.includes('event: delta')) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        text += decoder.decode(value, { stream: true });
+      }
+      expect(text).toContain('event: delta');
+      stop.abort();
+
+      await eventually(async () => (await assistantMessages())[0]?.status === 'STOPPED');
+      const [saved] = await assistantMessages();
+      expect(saved).toMatchObject({ content: 'Part ', error: null });
+      expect(saved.llmCall?.outcome).toBe('stopped');
+    });
   });
 });
