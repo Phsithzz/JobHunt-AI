@@ -10,30 +10,19 @@ import { isAnalysing } from '@/lib/extraction';
 import { coverageText, rejectedText } from '@/lib/match';
 import { ApiErrorBox } from './api-error-box';
 import { ExtractionBadge } from './extraction-badge';
+import { DeletedFactChip, FactChip } from './fact-chip';
 import { JOBS_KEY } from './job-board';
 
 const NO_FACTS = 'Add some facts about your projects first.';
 
 function FactChips({ ids, facts }: { ids: string[]; facts: ReadonlyMap<string, Fact> }) {
   return (
-    <ul className="flex flex-wrap gap-1.5">
+    <span className="flex flex-wrap gap-1.5">
       {ids.map((id) => {
         const fact = facts.get(id);
-        return (
-          <li
-            key={id}
-            title={fact?.statement ?? 'This fact was deleted.'}
-            className={
-              fact
-                ? 'rounded-full bg-emerald-50 px-2.5 py-0.5 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                : 'rounded-full bg-zinc-100 px-2.5 py-0.5 text-sm text-zinc-500 dark:bg-zinc-800'
-            }
-          >
-            {fact ? fact.project : 'Deleted fact'}
-          </li>
-        );
+        return fact ? <FactChip key={id} fact={fact} /> : <DeletedFactChip key={id} />;
       })}
-    </ul>
+    </span>
   );
 }
 

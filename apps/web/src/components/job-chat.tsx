@@ -1,14 +1,18 @@
 'use client';
 
-import { MAX_CHAT_MESSAGE_CHARS, type ChatMessage } from '@jobhunt/shared';
+import { MAX_CHAT_MESSAGE_CHARS, type ChatMessage, type Fact } from '@jobhunt/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { clearMessages, listMessages, streamChat } from '@/lib/api/chat';
+import { FACTS_KEY, listFacts } from '@/lib/api/facts';
 import { formatUsage } from '@/lib/chat-format';
+import { splitCitations } from '@/lib/citations';
 import { ApiErrorBox } from './api-error-box';
+import { DeletedFactChip, FactChip, NoEvidenceChip } from './fact-chip';
 
 const HINT =
   'Ask about this job: what it needs, how to prepare, what to ask in the interview. The AI does not know your experience yet.';
+const HINT_WITH_FACTS = 'Ask about this job. Answers about your experience cite your facts.';
 const WAITING = 'Waiting for the AI to finish analysing another job…';
 const THINKING = 'Thinking…';
 
@@ -25,6 +29,22 @@ interface Live {
   ended: boolean;
 }
 
+/** A saved answer with its citations drawn as chips. */
+function CitedText({ text, facts }: { text: string; facts: ReadonlyMap<string, Fact> }) {
+  return splitCitations(text, facts).map((segment, i) => {
+    switch (segment.type) {
+      case 'text':
+        return segment.text;
+      case 'fact':
+        return <FactChip key={i} fact={segment.fact} />;
+      case 'unknown':
+        return <NoEvidenceChip key={i} />;
+      case 'deleted':
+        return <DeletedFactChip key={i} />;
+    }
+  });
+}
+
 const bubble = {
   USER: 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900',
   ASSISTANT: 'bg-zinc-100 dark:bg-zinc-800',
@@ -35,20 +55,23 @@ function Bubble({
   text,
   note,
   noteIsError = false,
+  facts,
 }: {
   role: ChatMessage['role'];
   text: string;
   note?: string | null;
   noteIsError?: boolean;
+  /** Given for saved answers, whose citations are fact ids. */
+  facts?: ReadonlyMap<string, Fact>;
 }) {
   return (
     <li
       className={`flex max-w-[85%] flex-col gap-1 ${role === 'USER' ? 'self-end' : 'self-start'}`}
     >
       {text && (
-        <p className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${bubble[role]}`}>
-          {text}
-        </p>
+        <div className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${bubble[role]}`}>
+          {facts ? <CitedText text={text} facts={facts} /> : text}
+        </div>
       )}
       {note && (
         <p
@@ -61,16 +84,31 @@ function Bubble({
   );
 }
 
-function SavedMessage({ message }: { message: ChatMessage }) {
+function SavedMessage({
+  message,
+  facts,
+}: {
+  message: ChatMessage;
+  facts: ReadonlyMap<string, Fact>;
+}) {
   if (message.role === 'USER') return <Bubble role="USER" text={message.content} />;
   switch (message.status) {
     case 'FAILED':
-      return <Bubble role="ASSISTANT" text={message.content} note={message.error} noteIsError />;
+      return (
+        <Bubble
+          role="ASSISTANT"
+          text={message.content}
+          facts={facts}
+          note={message.error}
+          noteIsError
+        />
+      );
     case 'STOPPED':
       return (
         <Bubble
           role="ASSISTANT"
           text={message.content}
+          facts={facts}
           note={message.error ? `Stopped: ${message.error}` : 'Stopped'}
           noteIsError={message.error !== null}
         />
@@ -82,6 +120,7 @@ function SavedMessage({ message }: { message: ChatMessage }) {
         <Bubble
           role="ASSISTANT"
           text={message.content}
+          facts={facts}
           note={message.usage && formatUsage(message.usage)}
         />
       );
@@ -108,6 +147,9 @@ export function JobChat({ jobId }: { jobId: string }) {
     refetchInterval: (query) =>
       !running && query.state.data?.some((m) => m.status === 'STREAMING') ? 1_000 : false,
   });
+  // Citations in saved answers are fact ids: the chips need the facts themselves.
+  const facts = useQuery({ queryKey: FACTS_KEY, queryFn: ({ signal }) => listFacts(signal) });
+  const factsById = new Map((facts.data ?? []).map((fact) => [fact.id, fact]));
 
   const clear = useMutation({
     mutationFn: () => clearMessages(jobId),
@@ -217,13 +259,15 @@ export function JobChat({ jobId }: { jobId: string }) {
         <ApiErrorBox error={messages.error} onRetry={() => void messages.refetch()} />
       )}
       {messages.isSuccess && shown.length === 0 && !showLive && (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">{HINT}</p>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          {factsById.size > 0 ? HINT_WITH_FACTS : HINT}
+        </p>
       )}
 
       {(shown.length > 0 || showLive) && (
         <ol className="flex flex-col gap-3" aria-busy={running}>
           {shown.map((message) => (
-            <SavedMessage key={message.id} message={message} />
+            <SavedMessage key={message.id} message={message} facts={factsById} />
           ))}
           {showLive && (
             <>
