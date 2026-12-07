@@ -49,7 +49,7 @@ so it cannot invent experience you don't have.
 - **Match a job against your facts:** for each skill the post asks for, ✓ with the facts that
   show it or ✗ "No evidence", a score, the coverage ("4 of 6 required · 1 of 2 preferred") and
   the projects to lead with. Changing a fact or re-analysing the post marks the match as stale.
-- **Tests:** 104 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
+- **Tests:** 105 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
   api and the web client — all run in GitHub Actions. Tests use a fake model; none reach Ollama.
 
 ### How the AI analysis works
