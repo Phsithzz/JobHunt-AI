@@ -33,6 +33,19 @@ export function labelSkills(extraction: JobExtraction): MatchSkill[] {
 }
 
 /**
+ * Labels mean nothing to the user: "Fact F1 shows Flutter" becomes "The Recipe App fact shows
+ * Flutter". A label the prompt never offered becomes "an unknown fact".
+ */
+function nameFacts(reason: string, factsByLabel: ReadonlyMap<string, LabelledFact>): string {
+  return reason.replace(/\b(?:fact\s+)?(F\d+)\b/gi, (_match, label: string, offset: number) => {
+    const fact = factsByLabel.get(label.toUpperCase());
+    const text = fact ? `the ${fact.project} fact` : 'an unknown fact';
+    const startsSentence = /^\s*$|[.!?]\s+$/.test(reason.slice(0, offset));
+    return startsSentence ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+  });
+}
+
+/**
  * Turns the model's verdicts into a match the user can trust. Only the fact labels this prompt
  * offered count: any other label is dropped and counted, so a made-up citation can never raise
  * the score. The score and the recommended projects are computed here, not by the model.
@@ -59,7 +72,9 @@ export function checkMatch(input: {
       }
       if (!entry.facts.includes(fact)) entry.facts.push(fact);
     }
-    if (entry.reason === '') entry.reason = verdict.reason.trim().slice(0, MAX_REASON_CHARS);
+    if (entry.reason === '') {
+      entry.reason = nameFacts(verdict.reason, factsByLabel).trim().slice(0, MAX_REASON_CHARS);
+    }
     merged.set(verdict.skill, entry);
   }
 

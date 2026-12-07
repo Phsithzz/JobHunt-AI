@@ -4,9 +4,27 @@
  * turns those ids back into whatever labels it offers.
  */
 
-// One label or a list the model wrote together: [F3] or [F1, F4].
-const LABELS = /\[(F\d+(?:\s*,\s*F\d+)*)\]/g;
+// One label, a range or a list the model wrote together: [F3], [F1-F7] or [F1, F4].
+const ITEM = String.raw`F\d+(?:\s*[-–]\s*F\d+)?`;
+const LABELS = new RegExp(String.raw`\[(${ITEM}(?:\s*,\s*${ITEM})*)\]`, 'g');
 const SAVED = /\[fact:([^\]\s]+)\]/g;
+
+const UNKNOWN = '[fact:unknown]';
+
+function resolveLabel(label: string, labels: ReadonlyMap<string, string>): string {
+  const id = labels.get(label);
+  return id ? `[fact:${id}]` : UNKNOWN;
+}
+
+/** A range cites the offered labels inside it; a range with none is one unknown citation. */
+function resolveRange(from: number, to: number, labels: ReadonlyMap<string, string>): string {
+  const cited = [...labels.entries()]
+    .map(([label, id]) => ({ n: Number(label.slice(1)), id }))
+    .filter(({ n }) => n >= from && n <= to)
+    .sort((a, b) => a.n - b.n)
+    .map(({ id }) => `[fact:${id}]`);
+  return cited.length > 0 ? cited.join('') : UNKNOWN;
+}
 
 /**
  * For saving an answer: each label the prompt offered becomes `[fact:<id>]`; any other label
@@ -16,9 +34,10 @@ export function resolveCitations(text: string, labels: ReadonlyMap<string, strin
   return text.replace(LABELS, (_match, list: string) =>
     list
       .split(',')
-      .map((label) => {
-        const id = labels.get(label.trim());
-        return id ? `[fact:${id}]` : '[fact:unknown]';
+      .map((item) => {
+        const range = /^F(\d+)\s*[-–]\s*F(\d+)$/.exec(item.trim());
+        if (range) return resolveRange(Number(range[1]), Number(range[2]), labels);
+        return resolveLabel(item.trim(), labels);
       })
       .join(''),
   );

@@ -26,6 +26,16 @@ describe('resolveCitations', () => {
     );
   });
 
+  it('expands a range into the offered labels inside it', () => {
+    expect(resolveCitations('All of them [F1-F7], and [F2–F2].', offered)).toBe(
+      'All of them [fact:fact-a][fact:fact-b], and [fact:fact-b].',
+    );
+  });
+
+  it('marks a range with no offered label as one unknown citation', () => {
+    expect(resolveCitations('Nothing [F5-F9999].', offered)).toBe('Nothing [fact:unknown].');
+  });
+
   it('leaves other brackets and bare labels alone', () => {
     const text = 'Use [Flutter] and F1 here, or [S1].';
     expect(resolveCitations(text, offered)).toBe(text);

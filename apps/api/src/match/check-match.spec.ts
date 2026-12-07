@@ -87,6 +87,16 @@ describe('checkMatch', () => {
     });
   });
 
+  it('a reason names the project instead of the label', () => {
+    const match = check([
+      { skill: 'S1', facts: ['F1'], reason: 'Fact F1 shows Flutter. F2 too, unlike F9.' },
+    ]);
+
+    expect(row(match, 'Flutter')?.reason).toBe(
+      'The Hotel Booking fact shows Flutter. The Chat App fact too, unlike an unknown fact.',
+    );
+  });
+
   it('cuts a long reason to 300 characters', () => {
     const match = check([{ skill: 'S1', facts: ['F1'], reason: 'x'.repeat(400) }]);
     expect(row(match, 'Flutter')?.reason).toHaveLength(300);
