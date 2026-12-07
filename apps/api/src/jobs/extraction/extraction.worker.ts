@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { JobExtraction } from '@jobhunt/shared';
 import type { Env } from '../../config/env';
+import { GpuGate } from '../../llm/gpu-gate';
 import { LlmError } from '../../llm/llm-errors';
 import { LLM_PROVIDER, type LlmProvider, type LlmUsage } from '../../llm/llm-provider';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -32,13 +33,22 @@ export class ExtractionWorker implements OnApplicationBootstrap, OnApplicationSh
   private draining = false;
   private wakeAgain = false;
   private stopped = false;
+  private current: string | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
     private readonly config: ConfigService<Env, true>,
+    private readonly gate: GpuGate,
   ) {
     this.enabled = config.get('EXTRACTION_WORKER', { infer: true }) === 'on';
+    // A chat held the GPU; queued posts can go now.
+    gate.onChatsEnded(() => this.notify());
+  }
+
+  /** True while a post is with the model (a chat started now would wait for it). */
+  get running(): boolean {
+    return this.current !== null;
   }
 
   /** Work cut off by a restart goes back in the queue; then the loop starts (unless turned off). */
@@ -86,6 +96,7 @@ export class ExtractionWorker implements OnApplicationBootstrap, OnApplicationSh
 
   /** Analyses the oldest queued job. Returns false when there was nothing to do. */
   async runOnce(): Promise<boolean> {
+    if (this.gate.chatActive) return false; // a chat has the GPU; we are woken when it ends
     const next = await this.prisma.job.findFirst({
       where: { extractionStatus: 'QUEUED' },
       orderBy: { extractionQueuedAt: 'asc' },
@@ -101,11 +112,14 @@ export class ExtractionWorker implements OnApplicationBootstrap, OnApplicationSh
     if (claimed.count !== 1) return false;
 
     const started = Date.now();
+    this.current = next.id;
     try {
       const { data, usage } = await this.llm.extractJob(next.rawText);
       await this.saveResult(next, data, usage);
     } catch (error) {
       await this.saveFailure(next, error, Date.now() - started);
+    } finally {
+      this.current = null;
     }
     return true;
   }

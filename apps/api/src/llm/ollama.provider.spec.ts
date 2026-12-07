@@ -8,6 +8,7 @@ import {
   LlmUnavailableError,
 } from './llm-errors';
 import { toOllamaFormat } from './ollama-format';
+import type { LlmChatChunk } from './llm-provider';
 import { OllamaProvider } from './ollama.provider';
 
 const extraction: JobExtraction = {
@@ -43,12 +44,24 @@ function provider(fetchImpl: typeof fetch, timeoutMs = 5_000) {
     url: 'http://ollama.test:11434',
     model: 'qwen3.5:4b-q4_K_M',
     numCtx: 8192,
+    numPredict: 1024,
     timeoutMs,
     fetchImpl,
   });
 }
 
 const replyWith = (response: Response) => jest.fn().mockResolvedValue(response);
+
+/** A streamed body that delivers the given chunks one by one. */
+function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+}
 
 describe('OllamaProvider.extractJob', () => {
   it('sends think false, temperature 0, num_ctx and the schema as format', async () => {
@@ -175,5 +188,126 @@ describe('OllamaProvider.extractJob', () => {
         'The post is too long for the AI to read in full. Trim it to the job details and try again.',
       ],
     ]);
+  });
+});
+
+describe('OllamaProvider.chat', () => {
+  const messages = [
+    { role: 'system' as const, content: 'rules' },
+    { role: 'user' as const, content: 'What does this job need?' },
+  ];
+  const lines = (...objects: unknown[]) => objects.map((o) => `${JSON.stringify(o)}\n`);
+  const streamReply = (chunks: string[]) =>
+    jest.fn().mockResolvedValue(new Response(streamOf(chunks), { status: 200 }));
+  const doneLine = {
+    message: { role: 'assistant', content: '' },
+    done: true,
+    prompt_eval_count: 1512,
+    eval_count: 297,
+    total_duration: 34_956_000_000,
+  };
+
+  async function collect(iterable: AsyncIterable<LlmChatChunk>) {
+    const chunks: LlmChatChunk[] = [];
+    for await (const chunk of iterable) chunks.push(chunk);
+    return chunks;
+  }
+
+  it('chat sends stream, think false, temperature 0.3, num_ctx and num_predict', async () => {
+    const fetchImpl = streamReply(lines(doneLine));
+    await collect(provider(fetchImpl).chat(messages, new AbortController().signal));
+
+    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://ollama.test:11434/api/chat');
+    expect(JSON.parse(init.body as string)).toEqual({
+      model: 'qwen3.5:4b-q4_K_M',
+      stream: true,
+      think: false,
+      keep_alive: '10m',
+      options: { temperature: 0.3, num_ctx: 8192, num_predict: 1024 },
+      messages,
+    });
+  });
+
+  it('chat yields deltas then done with usage', async () => {
+    const fetchImpl = streamReply(
+      lines(
+        { message: { role: 'assistant', content: 'Flutter ' }, done: false },
+        { message: { role: 'assistant', content: 'และ Dart' }, done: false },
+        doneLine,
+      ),
+    );
+    expect(await collect(provider(fetchImpl).chat(messages, new AbortController().signal))).toEqual(
+      [
+        { type: 'delta', text: 'Flutter ' },
+        { type: 'delta', text: 'และ Dart' },
+        {
+          type: 'done',
+          usage: {
+            model: 'qwen3.5:4b-q4_K_M',
+            promptTokens: 1512,
+            outputTokens: 297,
+            durationMs: 34956,
+          },
+        },
+      ],
+    );
+  });
+
+  it("chat rethrows the caller's abort", async () => {
+    const caller = new AbortController();
+    const fetchImpl = jest.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+        }),
+    );
+    const pending = collect(
+      provider(fetchImpl as unknown as typeof fetch).chat(messages, caller.signal),
+    );
+    caller.abort();
+    const error = await pending.catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(LlmError);
+    expect((error as Error).name).toBe('AbortError');
+  });
+
+  it('chat maps a 404 to LlmModelMissingError', async () => {
+    const fetchImpl = replyWith(new Response('{"error":"model not found"}', { status: 404 }));
+    await expect(
+      collect(provider(fetchImpl).chat(messages, new AbortController().signal)),
+    ).rejects.toBeInstanceOf(LlmModelMissingError);
+  });
+
+  it('chat maps a refused connection to LlmUnavailableError', async () => {
+    const fetchImpl = jest.fn().mockRejectedValue(new TypeError('fetch failed'));
+    await expect(
+      collect(provider(fetchImpl).chat(messages, new AbortController().signal)),
+    ).rejects.toBeInstanceOf(LlmUnavailableError);
+  });
+
+  it('chat maps an error line to LlmUnavailableError', async () => {
+    const fetchImpl = streamReply(
+      lines({ message: { content: 'Flu' }, done: false }, { error: 'out of memory' }),
+    );
+    await expect(
+      collect(provider(fetchImpl).chat(messages, new AbortController().signal)),
+    ).rejects.toBeInstanceOf(LlmUnavailableError);
+  });
+
+  it('chat times out with LlmTimeoutError', async () => {
+    const fetchImpl = jest.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+        }),
+    );
+    await expect(
+      collect(
+        provider(fetchImpl as unknown as typeof fetch, 20).chat(
+          messages,
+          new AbortController().signal,
+        ),
+      ),
+    ).rejects.toBeInstanceOf(LlmTimeoutError);
   });
 });

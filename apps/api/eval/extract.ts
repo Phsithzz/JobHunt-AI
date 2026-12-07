@@ -24,6 +24,7 @@ const provider = new OllamaProvider({
   url: process.env.OLLAMA_URL ?? 'http://localhost:11434',
   model,
   numCtx: Number(process.env.OLLAMA_NUM_CTX ?? 8192),
+  numPredict: Number(process.env.CHAT_NUM_PREDICT ?? 1024),
   timeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS ?? 180_000),
 });
 

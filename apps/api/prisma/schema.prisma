@@ -18,6 +18,7 @@ model User {
   jobs          Job[]
   refreshTokens RefreshToken[]
   llmCalls      LlmCall[]
+  chatMessages  ChatMessage[]
 }
 
 enum RevokeReason {
@@ -80,6 +81,7 @@ model Job {
   extractedTextHash  String? // SHA-256 of the rawText that was analysed (stale detection)
   extractionQueuedAt DateTime? // FIFO order for the worker
   llmCalls           LlmCall[]
+  chatMessages       ChatMessage[]
 
   @@index([userId, status])
   @@index([extractionStatus, extractionQueuedAt])
@@ -87,19 +89,50 @@ model Job {
 
 /// One call to a language model: what it cost and how it ended.
 model LlmCall {
-  id           String   @id @default(cuid())
+  id           String       @id @default(cuid())
   userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   jobId        String?
-  job          Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
-  purpose      String // e.g. "job-extraction"
+  job          Job?         @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  purpose      String // "job-extraction" or "chat"
   model        String
   promptTokens Int?
   outputTokens Int?
   durationMs   Int
-  outcome      String // ok | invalid-output | unavailable | timeout | too-long | error
+  outcome      String // ok | stopped | invalid-output | unavailable | timeout | too-long | error
   error        String?
-  createdAt    DateTime @default(now())
+  createdAt    DateTime     @default(now())
+  chatMessage  ChatMessage?
 
   @@index([userId, createdAt])
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
+enum ChatMessageStatus {
+  STREAMING
+  DONE
+  STOPPED
+  FAILED
+}
+
+/// One conversation per job: its messages in createdAt order.
+model ChatMessage {
+  id        String            @id @default(cuid())
+  jobId     String
+  job       Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      ChatRole
+  content   String
+  status    ChatMessageStatus @default(DONE)
+  error     String?
+  llmCallId String?           @unique
+  llmCall   LlmCall?          @relation(fields: [llmCallId], references: [id], onDelete: SetNull)
+  createdAt DateTime          @default(now())
+
+  @@index([jobId, createdAt])
 }

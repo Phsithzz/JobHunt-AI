@@ -30,6 +30,12 @@ describe('validateEnv', () => {
     });
   });
 
+  it('CHAT_NUM_PREDICT defaults to 1024 and rejects 10', () => {
+    expect(validateEnv(minimal).CHAT_NUM_PREDICT).toBe(1024);
+    expect(validateEnv({ ...minimal, CHAT_NUM_PREDICT: '512' }).CHAT_NUM_PREDICT).toBe(512);
+    expect(() => validateEnv({ ...minimal, CHAT_NUM_PREDICT: '10' })).toThrow(/CHAT_NUM_PREDICT/);
+  });
+
   it('only accepts on or off for EXTRACTION_WORKER', () => {
     expect(() => validateEnv({ ...minimal, EXTRACTION_WORKER: 'maybe' })).toThrow(
       /EXTRACTION_WORKER/,

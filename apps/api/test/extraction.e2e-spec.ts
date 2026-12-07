@@ -2,12 +2,19 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { jobSchema, type JobExtraction } from '@jobhunt/shared';
 import request from 'supertest';
 import { ExtractionWorker } from '../src/jobs/extraction/extraction.worker';
+import { GpuGate } from '../src/llm/gpu-gate';
 import { LlmInvalidOutputError, LlmUnavailableError } from '../src/llm/llm-errors';
 import type { LlmProvider } from '../src/llm/llm-provider';
 import type { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp, fakeLlm, resetDb } from './support/test-app';
 
 type Agent = ReturnType<typeof request.agent>;
+
+/** Polls a condition that becomes true after some awaits elsewhere (up to 2 s). */
+async function waitFor(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !condition(); i++) await new Promise((r) => setTimeout(r, 10));
+  if (!condition()) throw new Error('condition never became true');
+}
 
 const POST =
   'Junior Front end developer (Flutter) at WATAWASTE. ฿25,000 – ฿37,000 per month. Dart, Git, GetX.';
@@ -172,6 +179,34 @@ describe('job extraction (e2e)', () => {
     await worker.onApplicationBootstrap();
 
     expect((await prisma.job.findUniqueOrThrow({ where: { id } })).extractionStatus).toBe('QUEUED');
+  });
+
+  it('claims nothing while a chat is active and continues when it ends', async () => {
+    await start(fakeLlm(EXTRACTION));
+    const gate = app.get(GpuGate);
+    const { id } = await paste();
+
+    gate.chatStarted();
+    await expect(worker.runOnce()).resolves.toBe(false);
+    expect((await prisma.job.findUniqueOrThrow({ where: { id } })).extractionStatus).toBe('QUEUED');
+
+    gate.chatEnded();
+    await expect(worker.runOnce()).resolves.toBe(true);
+    expect((await prisma.job.findUniqueOrThrow({ where: { id } })).extractionStatus).toBe('DONE');
+  });
+
+  it('running is true only while a job is being analysed', async () => {
+    let finish!: () => void;
+    const answered = new Promise<void>((resolve) => (finish = resolve));
+    await start(fakeLlm(() => answered.then(() => EXTRACTION)));
+    await paste();
+    expect(worker.running).toBe(false);
+
+    const run = worker.runOnce();
+    await waitFor(() => worker.running);
+    finish();
+    await run;
+    expect(worker.running).toBe(false);
   });
 
   describe('POST /api/jobs/:id/extract', () => {

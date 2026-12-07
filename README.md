@@ -5,10 +5,10 @@ Paste a job post, let a **local LLM (Ollama)** pull out what it actually asks fo
 against facts from your own projects. Every claim the AI makes must point at a fact you stored,
 so it cannot invent experience you don't have.
 
-> **Status: Milestone 2 (AI reads the job post).** Paste a job ad and a local model analyses it
-> in the background: skills, experience, salary, location and work mode, and it fills in the
-> title and company for you. Matching against your projects comes next (M3). See the
-> [roadmap](#roadmap).
+> **Status: Milestone 4 (chat about a job).** Paste a job ad and a local model analyses it in the
+> background: skills, experience, salary, location and work mode, and it fills in the title and
+> company for you. Then ask about the job in a chat that streams the answer as the model writes
+> it. Matching against your projects comes next (M3). See the [roadmap](#roadmap).
 
 ## Stack
 
@@ -38,7 +38,11 @@ so it cannot invent experience you don't have.
   empty, so nothing you typed is overwritten). The job page shows required and preferred
   skills, experience, salary, location and work mode, with Re-analyse and a notice when the post
   changed afterwards. Every model call is logged with tokens and time.
-- **Tests:** 62 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
+- **Chat about a job:** ask what the job needs, how to prepare or what to ask in the interview.
+  The answer streams in word by word, can be stopped, and is saved with the conversation (one per
+  job, with "Start over"). Each answer shows its cost, e.g. `1,512 → 297 tokens · 34.9 s`. The
+  model knows the post and its analysis, but nothing about you yet, and says so.
+- **Tests:** 83 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
   api and the web client — all run in GitHub Actions. Tests use a fake model; none reach Ollama.
 
 ### How the AI analysis works
@@ -61,6 +65,30 @@ web polls every 2.5 s ────────────┘                 �
   instead of half-read. Re-analysing is limited to 10 a minute per user.
 - **Measuring:** `pnpm --filter @jobhunt/api eval:extract` scores the model on sample posts (put
   your own in the gitignored `apps/api/eval/private/`). Latest run: 8/8 valid, 8.93/9.
+
+### How the chat streams
+
+```
+textarea ─► POST /api/jobs/:id/chat ─► save question + empty answer ─► Ollama /api/chat
+              (fetch, not EventSource:                                   stream: true (NDJSON)
+               it has to POST)                                                 │
+browser ◄── text/event-stream: started, waiting?, delta…, done | error ◄───────┘
+              (through proxy.ts)        answer saved DONE / STOPPED / FAILED + its LlmCall
+```
+
+- **Server-Sent Events over a POST:** one request asks and streams the answer back as
+  `event: delta` frames. The browser reads it with `fetch` and a small parser (`parseSse`), which
+  also keeps a Thai letter whole when its three bytes arrive in two network chunks.
+- **Through the web proxy:** `proxy.ts` pipes the stream as it comes. A `: ping` every 10 s keeps
+  it under the proxy's 30 s idle limit while the model is busy.
+- **One GPU:** while a chat answers, the analysis worker starts no new job; if one is already
+  running, the chat says "Waiting for the AI to finish analysing another job…".
+- **Stop and leave:** Stop, or leaving the page, closes the request. The api notices, cancels the
+  Ollama call and keeps the partial answer as STOPPED. One answer at a time per user (409), 10
+  messages a minute (429).
+- **Context:** the post (and its analysis) always goes in; older turns are dropped first when the
+  conversation would not fit in `OLLAMA_NUM_CTX`, leaving room for the answer
+  (`CHAT_NUM_PREDICT`). A post too long to chat about is refused before anything is saved.
 
 ### How sign-in works
 
@@ -98,6 +126,9 @@ browser ──► Next.js (:3000) ──/api/*──► NestJS (:3001) ──►
 | POST   | `/api/jobs`                    | add a job; with ad text it is queued   |
 | POST   | `/api/jobs/:id/extract`        | (re-)analyse the post; 202, 10/minute  |
 | GET    | `/api/jobs/:id`                |                                        |
+| GET    | `/api/jobs/:id/messages`       | the job's conversation, oldest first   |
+| POST   | `/api/jobs/:id/chat`           | ask; answers as SSE; 10/minute         |
+| DELETE | `/api/jobs/:id/messages`       | start the conversation over            |
 | PATCH  | `/api/jobs/:id`                | `null` clears an optional field        |
 | DELETE | `/api/jobs/:id`                |                                        |
 | GET    | `/api/health`                  | public; 503 when the database is down  |
@@ -147,6 +178,7 @@ pnpm dev                                    # api on :3001, web on :3000
 | `OLLAMA_MODEL`                | `qwen3.5:4b-q4_K_M`      |                                                |
 | `OLLAMA_NUM_CTX`              | `8192`                   | context tokens; longer posts are refused       |
 | `OLLAMA_TIMEOUT_MS`           | `180000`                 |                                                |
+| `CHAT_NUM_PREDICT`            | `1024`                   | longest chat answer, in tokens                 |
 | `EXTRACTION_WORKER`           | `on`                     | `off` stops the background worker (tests)      |
 | `NODE_ENV`                    |                          | `production` turns the OpenAPI docs off        |
 
@@ -188,7 +220,7 @@ docker-compose.yml
 | M1  | Auth (JWT + rotating refresh token), jobs CRUD, status board, OpenAPI ✅    |
 | M2  | `LlmProvider` + Ollama, extract structured requirements from a job post ✅  |
 | M3  | Evidence facts, job ↔ profile matching, citation check against stored facts |
-| M4  | Streaming chat over SSE                                                     |
+| M4  | Streaming chat over SSE ✅ (built before M3)                                |
 | M5  | MCP server so Claude Code / Desktop can read jobs and facts                 |
 | M6  | Playwright E2E, embeddings + pgvector (RAG), demo recording                 |
 | M7  | Optional: a Claude API provider, compared with Ollama on real job posts     |

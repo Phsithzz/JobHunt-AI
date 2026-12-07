@@ -32,7 +32,7 @@ export interface RequestOptions<T> {
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 /** Nest sends `message` as a string, or as a list for validation errors. */
-function messageFrom(body: unknown, status: number): string {
+export function messageFrom(body: unknown, status: number): string {
   const message = (body as { message?: unknown } | undefined)?.message;
   if (typeof message === 'string') return message;
   if (Array.isArray(message) && typeof message[0] === 'string') return message[0];

@@ -7,15 +7,28 @@ import {
   LlmTimeoutError,
   LlmUnavailableError,
 } from './llm-errors';
-import type { LlmProvider, LlmUsage } from './llm-provider';
+import type { LlmChatChunk, LlmChatMessage, LlmProvider, LlmUsage } from './llm-provider';
+import { readNdjson } from './ndjson';
 import { toOllamaFormat } from './ollama-format';
 
 export interface OllamaOptions {
   url: string;
   model: string;
+  /** Must be the same for every call: a different value makes Ollama reload the model. */
   numCtx: number;
+  /** Longest chat answer, in tokens. */
+  numPredict: number;
   timeoutMs: number;
   fetchImpl?: typeof fetch;
+}
+
+interface OllamaStreamLine {
+  message?: { content?: string };
+  done?: boolean;
+  error?: string;
+  prompt_eval_count?: number;
+  eval_count?: number;
+  total_duration?: number; // nanoseconds
 }
 
 /** Room kept for the answer: a prompt this close to num_ctx was probably cut by Ollama. */
@@ -108,5 +121,78 @@ export class OllamaProvider implements LlmProvider {
             : Date.now() - started,
       },
     };
+  }
+
+  /** Streams an answer from /api/chat (NDJSON): one delta per line, usage from the last line. */
+  async *chat(messages: LlmChatMessage[], signal: AbortSignal): AsyncGenerator<LlmChatChunk> {
+    const { url, model, numCtx, numPredict, timeoutMs } = this.options;
+    const fetchImpl = this.options.fetchImpl ?? fetch;
+    const started = Date.now();
+    const timeout = AbortSignal.timeout(timeoutMs);
+    // Aborting the fetch closes the connection, which makes Ollama stop generating.
+    const combined = AbortSignal.any([signal, timeout]);
+
+    const failed = (error: unknown): Error => {
+      if (signal.aborted) return error as Error; // the caller stopped it: not a model failure
+      if (timeout.aborted)
+        return new LlmTimeoutError(`Ollama did not finish within ${timeoutMs} ms`);
+      return error instanceof LlmUnavailableError
+        ? error
+        : new LlmUnavailableError(`Ollama stream failed at ${url}: ${String(error)}`);
+    };
+
+    let res: Response;
+    try {
+      res = await fetchImpl(`${url}/api/chat`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        signal: combined,
+        body: JSON.stringify({
+          model,
+          stream: true,
+          think: false,
+          keep_alive: '10m',
+          options: { temperature: 0.3, num_ctx: numCtx, num_predict: numPredict },
+          messages,
+        }),
+      });
+    } catch (error) {
+      throw failed(error);
+    }
+
+    if (!res.ok || !res.body) {
+      const body = await res.text().catch(() => '');
+      if (res.status === 404 || /not found/i.test(body)) {
+        throw new LlmModelMissingError(`Ollama has no model ${model}: ${body}`);
+      }
+      throw new LlmUnavailableError(`Ollama answered ${res.status}: ${body}`);
+    }
+
+    try {
+      for await (const raw of readNdjson(res.body)) {
+        const line = raw as OllamaStreamLine;
+        if (line.error) throw new LlmUnavailableError(`Ollama stopped with: ${line.error}`);
+        const text = line.message?.content ?? '';
+        if (text) yield { type: 'delta', text };
+        if (line.done) {
+          yield {
+            type: 'done',
+            usage: {
+              model,
+              promptTokens: line.prompt_eval_count ?? null,
+              outputTokens: line.eval_count ?? null,
+              durationMs:
+                line.total_duration !== undefined
+                  ? Math.round(line.total_duration / 1e6)
+                  : Date.now() - started,
+            },
+          };
+          return;
+        }
+      }
+    } catch (error) {
+      throw failed(error);
+    }
+    throw new LlmUnavailableError('Ollama ended the stream without finishing the answer');
   }
 }
