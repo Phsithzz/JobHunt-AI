@@ -18,8 +18,9 @@ describe('GET /api/health (e2e)', () => {
       .useValue({
         $queryRaw: queryRaw,
         $disconnect: jest.fn(),
-        // the extraction worker re-queues interrupted jobs at startup
+        // startup recovery: the worker re-queues interrupted jobs, chat stops cut-off answers
         job: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+        chatMessage: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       })
       .compile();
 
