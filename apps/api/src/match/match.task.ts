@@ -51,6 +51,9 @@ export class MatchTask implements AiTask {
   }
 
   async run(id: string): Promise<void> {
+    // The match is as old as its inputs: a fact or analysis changed during the model call must
+    // still make it stale, so matchedAt is the time they were read, not the time it is saved.
+    const readAt = new Date();
     const job = await this.prisma.job.findUnique({
       where: { id },
       select: { id: true, userId: true, extractionStatus: true, extraction: true },
@@ -76,7 +79,7 @@ export class MatchTask implements AiTask {
       );
       const { data, usage } = await this.llm.matchJob(buildMatchPrompt(ready.skills, chosen));
       const match = checkMatch({ skills: ready.skills, facts: chosen, output: data });
-      await this.saveResult(job, match, usage);
+      await this.saveResult(job, match, usage, readAt);
     } catch (error) {
       await this.saveFailure(job, error, Date.now() - started);
     }
@@ -90,11 +93,16 @@ export class MatchTask implements AiTask {
     return count;
   }
 
-  private async saveResult(job: Claimed, match: JobMatch, usage: LlmUsage): Promise<void> {
+  private async saveResult(
+    job: Claimed,
+    match: JobMatch,
+    usage: LlmUsage,
+    readAt: Date,
+  ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const done = await tx.job.updateMany({
         where: { id: job.id, matchStatus: 'RUNNING' },
-        data: { matchStatus: 'DONE', match, matchError: null, matchedAt: new Date() },
+        data: { matchStatus: 'DONE', match, matchError: null, matchedAt: readAt },
       });
       await tx.llmCall.create({
         data: {

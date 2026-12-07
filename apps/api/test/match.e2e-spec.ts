@@ -245,6 +245,21 @@ describe('job matching (e2e)', () => {
     expect(prompt).not.toContain('Bob wrote a Flutter plugin.');
   });
 
+  it('a fact added while the model is matching makes the result stale', async () => {
+    await start(async () => {
+      await addFact(GIT_FACT); // the user adds a fact while "Matching…" shows
+      return { verdicts: [] };
+    });
+    const id = await analysedJob();
+    await addFact(FLUTTER_FACT);
+    await alice.post(`/api/jobs/${id}/match`).expect(202);
+    await worker.runOnce();
+
+    const job = await getJob(id);
+    expect(job.matchStatus).toBe('DONE');
+    expect(job.matchStale).toBe(true);
+  });
+
   it('deleting a cited fact makes the match stale', async () => {
     await start((messages) => {
       const line = messages[1].content
