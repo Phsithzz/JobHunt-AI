@@ -12,6 +12,7 @@ import { ExtractionPanel } from './extraction-panel';
 import { JOBS_KEY } from './job-board';
 import { JobChat } from './job-chat';
 import { JobForm } from './job-form';
+import { MatchPanel } from './match-panel';
 
 const backLink = (
   <Link href="/jobs" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400">
@@ -104,6 +105,7 @@ export function JobDetail() {
       </div>
       {remove.isError && <ApiErrorBox error={remove.error} />}
       <ExtractionPanel job={job.data} />
+      <MatchPanel job={job.data} />
       <JobChat jobId={job.data.id} />
       {/* Keyed by id and analysis time, not updatedAt: a save keeps the form (and its "Saved"
           note), while a finished analysis remounts it so the filled title and company show. */}

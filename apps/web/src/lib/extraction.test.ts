@@ -20,6 +20,14 @@ describe('pollInterval', () => {
     expect(pollInterval(job('QUEUED'))).toBe(2500);
   });
 
+  it('polls while a match is queued or running', () => {
+    expect(pollInterval({ ...job('DONE'), matchStatus: 'RUNNING' } as Job)).toBe(2500);
+    expect(pollInterval([job('DONE'), { ...job('NONE'), matchStatus: 'QUEUED' } as Job])).toBe(
+      2500,
+    );
+    expect(pollInterval({ ...job('DONE'), matchStatus: 'DONE' } as Job)).toBe(false);
+  });
+
   it('is false when nothing is analysing or there is no data', () => {
     expect(pollInterval([job('DONE'), job('FAILED'), job('NONE')])).toBe(false);
     expect(pollInterval(job('DONE'))).toBe(false);

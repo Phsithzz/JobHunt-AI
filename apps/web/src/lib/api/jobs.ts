@@ -30,3 +30,7 @@ export const deleteJob = (id: string) => api<void>(jobPath(id), { method: 'DELET
 /** Queues the post for (re-)analysis. The api answers 202 at once; the result comes by polling. */
 export const extractJob = (id: string) =>
   api(`${jobPath(id)}/extract`, { method: 'POST', schema: jobSchema });
+
+/** Queues a match against the user's facts. 400 says why it cannot run yet. */
+export const matchJob = (id: string) =>
+  api(`${jobPath(id)}/match`, { method: 'POST', schema: jobSchema });
