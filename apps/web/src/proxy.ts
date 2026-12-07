@@ -6,8 +6,8 @@ import {
   refreshOutcome,
   shouldRefresh,
 } from '@/lib/session';
+import { isProtectedPath } from '@/lib/protected-paths';
 
-const PROTECTED = /^\/jobs(\/|$)/;
 const AUTH_PAGES = new Set(['/login', '/register']);
 
 /** Read at request time, so the Docker image works with any API_URL. */
@@ -49,7 +49,7 @@ function withCookies<T extends NextResponse>(response: T, setCookies: string[]):
 /**
  * 1. /api/* goes to the Nest api, so the browser only ever talks to this origin.
  * 2. Page requests refresh an expired access token first (Server Components cannot set cookies).
- * 3. /jobs needs a session; /login and /register send signed-in users to /jobs.
+ * 3. /jobs and /facts need a session; /login and /register send signed-in users to /jobs.
  * The api checks every request itself; this only decides where to send the user.
  */
 export async function proxy(request: NextRequest) {
@@ -75,7 +75,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  if (!apiDown && PROTECTED.test(pathname) && !signedIn) {
+  if (!apiDown && isProtectedPath(pathname) && !signedIn) {
     const login = new URL('/login', request.url);
     login.searchParams.set('next', pathname + search);
     return withCookies(NextResponse.redirect(login), setCookies);
