@@ -1,4 +1,5 @@
 import type { ChatMessageStatus, JobExtraction } from '@jobhunt/shared';
+import { estimateTokens } from '../llm/estimate-tokens';
 import type { LlmChatMessage } from '../llm/llm-provider';
 
 /**
@@ -41,9 +42,6 @@ export class ChatTooLongError extends Error {
 
 /** Room kept beyond the answer itself, as in the extraction's too-long check. */
 const SAFETY_TOKENS = 512;
-
-/** A conservative estimate: Thai takes about one token per two characters, English less. */
-const estimateTokens = (text: string) => Math.ceil(text.length / 2);
 
 function jobMessage(job: ChatJobContext): string {
   return [
