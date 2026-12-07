@@ -5,10 +5,10 @@ Paste a job post, let a **local LLM (Ollama)** pull out what it actually asks fo
 against facts from your own projects. Every claim the AI makes must point at a fact you stored,
 so it cannot invent experience you don't have.
 
-> **Status: Milestone 4 (chat about a job).** Paste a job ad and a local model analyses it in the
-> background: skills, experience, salary, location and work mode, and it fills in the title and
-> company for you. Then ask about the job in a chat that streams the answer as the model writes
-> it. Matching against your projects comes next (M3). See the [roadmap](#roadmap).
+> **Status: Milestone 3 (evidence facts and matching).** Paste a job ad and a local model
+> analyses it in the background. Store short facts about your own projects, match a job against
+> them skill by skill, and chat about the job: every claim about you cites one of your facts,
+> and the api checks each citation. Next: an MCP server (M5). See the [roadmap](#roadmap).
 
 ## Stack
 
@@ -40,9 +40,16 @@ so it cannot invent experience you don't have.
   changed afterwards. Every model call is logged with tokens and time.
 - **Chat about a job:** ask what the job needs, how to prepare or what to ask in the interview.
   The answer streams in word by word, can be stopped, and is saved with the conversation (one per
-  job, with "Start over"). Each answer shows its cost, e.g. `1,512 → 297 tokens · 34.9 s`. The
-  model knows the post and its analysis, but nothing about you yet, and says so.
-- **Tests:** 83 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
+  job, with "Start over"). Each answer shows its cost, e.g. `1,512 → 297 tokens · 34.9 s`. With
+  facts stored, answers about your experience cite them as chips you can open; without any, the
+  model says it knows nothing about you.
+- **My facts:** one checkable statement at a time ("Wrote 28 integration tests with Jest and
+  Supertest"), grouped by project, with tags and where to check it. The form keeps the project
+  and tags after a save, so adding several in a row is quick.
+- **Match a job against your facts:** for each skill the post asks for, ✓ with the facts that
+  show it or ✗ "No evidence", a score, the coverage ("4 of 6 required · 1 of 2 preferred") and
+  the projects to lead with. Changing a fact or re-analysing the post marks the match as stale.
+- **Tests:** 104 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
   api and the web client — all run in GitHub Actions. Tests use a fake model; none reach Ollama.
 
 ### How the AI analysis works
@@ -81,7 +88,7 @@ browser ◄── text/event-stream: started, waiting?, delta…, done | error �
   also keeps a Thai letter whole when its three bytes arrive in two network chunks.
 - **Through the web proxy:** `proxy.ts` pipes the stream as it comes. A `: ping` every 10 s keeps
   it under the proxy's 30 s idle limit while the model is busy.
-- **One GPU:** while a chat answers, the analysis worker starts no new job; if one is already
+- **One GPU:** while a chat answers, the AI worker starts no new analysis or match; if one is
   running, the chat says "Waiting for the AI to finish analysing another job…".
 - **Stop and leave:** Stop, or leaving the page, closes the request. The api notices, cancels the
   Ollama call and keeps the partial answer as STOPPED. One answer at a time per user (409), 10
@@ -89,6 +96,37 @@ browser ◄── text/event-stream: started, waiting?, delta…, done | error �
 - **Context:** the post (and its analysis) always goes in; older turns are dropped first when the
   conversation would not fit in `OLLAMA_NUM_CTX`, leaving room for the answer
   (`CHAT_NUM_PREDICT`). A post too long to chat about is refused before anything is saved.
+
+### How matching works
+
+```
+POST /api/jobs/:id/match ─► matchStatus QUEUED ─► AiWorker (same queue as the analysis)
+                                                     │
+   skills from the analysis   ─► S1 (required): Flutter …
+   your facts that fit them   ─► [F1] (Recipe App) Built a recipe app in Flutter… Tags: …
+                                                     ▼
+          Ollama /api/chat, format = { verdicts: [{ skill: "S1", facts: ["F1"], reason }] }
+                                                     ▼
+   checkMatch (code): drop labels it never offered, map the rest to fact ids, compute the score
+```
+
+- **Labels, not ids:** the prompt shows facts as `F1, F2…` and skills as `S1, S2…`. A 4B model
+  copies short labels reliably; 25-character database ids it does not.
+- **The model judges, the code scores:** the model only says which facts show each skill. Any
+  label the prompt did not offer is dropped and counted ("The AI cited 1 fact that does not
+  exist"), so a made-up citation can never raise the score. Score =
+  `round(100 × (2 × required matched + preferred matched) / (2 × required + preferred))`.
+- **Which facts go in:** facts naming more of the job's skills first, then the newest, as many
+  as fit in the context next to the skills and the answer. The post itself is left out: the
+  analysis already has its skills.
+- **Chat citations:** the chat gets the same labelled facts (up to about 2,500 tokens). When an
+  answer is saved, `[F3]` becomes `[fact:<id>]`, and a label the prompt never offered becomes
+  `[fact:unknown]`, shown as a red "No evidence" chip. A fact deleted later shows as a grey chip.
+- **Limits of a 4B model:** on 3 real posts every ✗ was a real gap, but a long post (22 skills)
+  usually got one ✓ too many, citing a similar tool (Jest for JUnit). The cited fact is one click
+  away, so a wrong ✓ is easy to spot. A match takes 40–130 s on a 4 GB GPU.
+- **Facts stay yours:** they live only in your database, never in seed data or tests (tests use
+  invented ones), and every query is scoped to the signed-in user.
 
 ### How sign-in works
 
@@ -126,11 +164,16 @@ browser ──► Next.js (:3000) ──/api/*──► NestJS (:3001) ──►
 | POST   | `/api/jobs`                    | add a job; with ad text it is queued   |
 | POST   | `/api/jobs/:id/extract`        | (re-)analyse the post; 202, 10/minute  |
 | GET    | `/api/jobs/:id`                |                                        |
+| POST   | `/api/jobs/:id/match`          | match against your facts; 202, 10/min  |
 | GET    | `/api/jobs/:id/messages`       | the job's conversation, oldest first   |
 | POST   | `/api/jobs/:id/chat`           | ask; answers as SSE; 10/minute         |
 | DELETE | `/api/jobs/:id/messages`       | start the conversation over            |
 | PATCH  | `/api/jobs/:id`                | `null` clears an optional field        |
 | DELETE | `/api/jobs/:id`                |                                        |
+| GET    | `/api/facts`                   | your facts, by project, newest first   |
+| POST   | `/api/facts`                   | add a fact                             |
+| PATCH  | `/api/facts/:id`               | edit a fact                            |
+| DELETE | `/api/facts/:id`               |                                        |
 | GET    | `/api/health`                  | public; 503 when the database is down  |
 
 ## Run it
@@ -214,16 +257,16 @@ docker-compose.yml
 
 ## Roadmap
 
-| #   | Milestone                                                                   |
-| --- | --------------------------------------------------------------------------- |
-| M0  | Monorepo, Docker Compose, health check, CI ✅                               |
-| M1  | Auth (JWT + rotating refresh token), jobs CRUD, status board, OpenAPI ✅    |
-| M2  | `LlmProvider` + Ollama, extract structured requirements from a job post ✅  |
-| M3  | Evidence facts, job ↔ profile matching, citation check against stored facts |
-| M4  | Streaming chat over SSE ✅ (built before M3)                                |
-| M5  | MCP server so Claude Code / Desktop can read jobs and facts                 |
-| M6  | Playwright E2E, embeddings + pgvector (RAG), demo recording                 |
-| M7  | Optional: a Claude API provider, compared with Ollama on real job posts     |
+| #   | Milestone                                                                  |
+| --- | -------------------------------------------------------------------------- |
+| M0  | Monorepo, Docker Compose, health check, CI ✅                              |
+| M1  | Auth (JWT + rotating refresh token), jobs CRUD, status board, OpenAPI ✅   |
+| M2  | `LlmProvider` + Ollama, extract structured requirements from a job post ✅ |
+| M3  | Evidence facts, job ↔ facts matching, citation check ✅                    |
+| M4  | Streaming chat over SSE ✅ (built before M3)                               |
+| M5  | MCP server so Claude Code / Desktop can read jobs and facts                |
+| M6  | Playwright E2E, embeddings + pgvector (RAG), demo recording                |
+| M7  | Optional: a Claude API provider, compared with Ollama on real job posts    |
 
 The app is meant to run locally; it is not deployed.
 
