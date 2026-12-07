@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { JobExtraction } from '@jobhunt/shared';
+import type { JobExtraction, MatchOutput } from '@jobhunt/shared';
 import { configureApp, type ConfigureAppOptions } from '../../src/app.setup';
 import { AppModule } from '../../src/app.module';
 import { LlmUnavailableError } from '../../src/llm/llm-errors';
@@ -31,16 +31,42 @@ export const FAKE_CHAT_USAGE: LlmUsage = {
   durationMs: 34956,
 };
 
+/** Verdicts, an error, or a function of the prompt for answers that depend on it. */
+export type FakeMatch =
+  | MatchOutput
+  | Error
+  | ((messages: LlmChatMessage[]) => MatchOutput | Error | Promise<MatchOutput | Error>);
+
+export const FAKE_MATCH_USAGE: LlmUsage = {
+  model: 'fake-model',
+  promptTokens: 1104,
+  outputTokens: 388,
+  durationMs: 4321,
+};
+
 /** A stand-in model: answers with fixed data or an error, and remembers what it was asked. */
 export function fakeLlm(
   behaviour: FakeBehaviour,
   chat: FakeChat = new LlmUnavailableError('No language model in tests'),
-): LlmProvider & { calls: string[]; chatCalls: LlmChatMessage[][] } {
+  match: FakeMatch = new LlmUnavailableError('No language model in tests'),
+): LlmProvider & {
+  calls: string[];
+  chatCalls: LlmChatMessage[][];
+  matchCalls: LlmChatMessage[][];
+} {
   const calls: string[] = [];
   const chatCalls: LlmChatMessage[][] = [];
+  const matchCalls: LlmChatMessage[][] = [];
   return {
     calls,
     chatCalls,
+    matchCalls,
+    async matchJob(messages: LlmChatMessage[]) {
+      matchCalls.push(messages);
+      const outcome = typeof match === 'function' ? await match(messages) : match;
+      if (outcome instanceof Error) throw outcome;
+      return { data: outcome, usage: FAKE_MATCH_USAGE };
+    },
     async extractJob(text: string) {
       calls.push(text);
       const outcome = typeof behaviour === 'function' ? await behaviour(text) : behaviour;

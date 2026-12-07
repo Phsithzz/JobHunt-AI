@@ -1,4 +1,4 @@
-import type { JobExtraction } from '@jobhunt/shared';
+import type { JobExtraction, MatchOutput } from '@jobhunt/shared';
 
 /** Injection token. The app uses OllamaProvider; tests swap in a fake. */
 export const LLM_PROVIDER = Symbol('LLM_PROVIDER');
@@ -26,6 +26,12 @@ export type LlmChatChunk = { type: 'delta'; text: string } | { type: 'done'; usa
 export interface LlmProvider {
   /** Reads a job post. Throws an LlmError subclass on failure. */
   extractJob(text: string): Promise<{ data: JobExtraction; usage: LlmUsage }>;
+
+  /**
+   * Judges each skill against the user's facts, answering with labels (S1, F2…) only. Throws an
+   * LlmError subclass on failure. The caller checks every label it gets back.
+   */
+  matchJob(messages: LlmChatMessage[]): Promise<{ data: MatchOutput; usage: LlmUsage }>;
 
   /**
    * Streams an answer. Throws an LlmError subclass on failure; when `signal` aborts, the call
