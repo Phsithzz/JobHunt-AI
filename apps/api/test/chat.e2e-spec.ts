@@ -344,6 +344,62 @@ describe('chat service (e2e)', () => {
     expect(gpu.chatActive).toBe(false);
   });
 
+  describe('facts and citations', () => {
+    // Invented facts: tests never hold the owner's real projects.
+    const FLUTTER_FACT = {
+      project: 'Hotel Booking',
+      statement: 'Built the booking screens in Flutter.',
+      tags: ['Flutter'],
+    };
+    const addFact = (agent: Agent, fact: Record<string, unknown>) =>
+      agent
+        .post('/api/facts')
+        .send(fact)
+        .expect(201)
+        .then((res) => (res.body as { id: string }).id);
+
+    it("the prompt holds the user's facts, not another user's", async () => {
+      await start(['Noted.']);
+      const bob = await signUp('bob@example.com');
+      await addFact(bob, { project: 'Secret', statement: 'Bob shipped a Flutter plugin.' });
+      await addFact(alice, FLUTTER_FACT);
+      const jobId = await createJob();
+
+      await ask(jobId, 'What have I done with Flutter?');
+
+      const jobMessage = llm.chatCalls[0][1].content;
+      expect(jobMessage).toContain(
+        'Facts about the user:\n[F1] (Hotel Booking) Built the booking screens in Flutter. Tags: Flutter',
+      );
+      expect(jobMessage).not.toContain('Bob shipped');
+    });
+
+    it('labels split across deltas are resolved in the saved answer', async () => {
+      await start(['Built it [F', '1] and [F9]']);
+      const factId = await addFact(alice, FLUTTER_FACT);
+      const jobId = await createJob();
+
+      const { events } = await ask(jobId, 'Write a bullet');
+
+      const saved = `Built it [fact:${factId}] and [fact:unknown]`;
+      const done = events.at(-1) as Extract<ChatStreamEvent, { type: 'done' }>;
+      expect(done.message.content).toBe(saved);
+      expect((await assistantMessages())[0].content).toBe(saved);
+    });
+
+    it('history citations go back to the model as labels', async () => {
+      await start(['You built it [F1] and led it [F4].']);
+      await addFact(alice, FLUTTER_FACT);
+      const jobId = await createJob();
+      await ask(jobId, 'Write a bullet');
+
+      await ask(jobId, 'Shorter?');
+
+      const history = llm.chatCalls[1].slice(3).map((message) => message.content);
+      expect(history[1]).toBe('You built it [F1] and led it [no evidence].');
+    });
+  });
+
   describe('routes', () => {
     const post = (jobId: string, content: string, agent: Agent = alice) =>
       agent.post(`/api/jobs/${jobId}/chat`).send({ content });

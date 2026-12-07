@@ -1,8 +1,12 @@
 import type { JobExtraction } from '@jobhunt/shared';
+import { selectFacts, type LabelledFact } from '../facts/select-facts';
 import {
   buildChatPrompt,
   CHAT_ACK,
+  CHAT_FACTS_SYSTEM_PROMPT,
+  CHAT_FACTS_TOKENS,
   CHAT_SYSTEM_PROMPT,
+  chatFactBudget,
   ChatTooLongError,
   type ChatJobContext,
   type ChatTurn,
@@ -29,6 +33,7 @@ const job: ChatJobContext = {
 };
 const base = {
   job,
+  facts: [] as LabelledFact[],
   history: [] as ChatTurn[],
   content: 'What does it need?',
   numCtx: 8192,
@@ -116,5 +121,59 @@ describe('buildChatPrompt', () => {
     expect(() => buildChatPrompt({ ...base, job: longJob })).toThrow(
       'This job post is too long to chat about. Trim the post to the job details.',
     );
+  });
+
+  it('with facts: the job message lists them and the rules require citing them', () => {
+    const facts: LabelledFact[] = [
+      {
+        label: 'F1',
+        id: 'fact-a',
+        project: 'Hotel Booking',
+        statement: 'Built the booking screens in Flutter.',
+        tags: ['Flutter'],
+        updatedAt: new Date('2026-12-01'),
+      },
+    ];
+
+    const messages = buildChatPrompt({ ...base, facts });
+
+    expect(messages[0]).toEqual({ role: 'system', content: CHAT_FACTS_SYSTEM_PROMPT });
+    expect(messages[0].content).not.toContain('Built the booking screens');
+    expect(messages[1].content).toContain(
+      'Facts about the user:\n[F1] (Hotel Booking) Built the booking screens in Flutter. Tags: Flutter',
+    );
+    expect(CHAT_FACTS_SYSTEM_PROMPT).toContain('[F3]');
+    expect(CHAT_FACTS_SYSTEM_PROMPT).toMatch(/no evidence/i);
+    expect(CHAT_FACTS_SYSTEM_PROMPT).not.toContain("You have no information about the user's");
+  });
+
+  it('without facts: the no-information rule stays', () => {
+    const messages = buildChatPrompt(base);
+    expect(messages[0].content).toBe(CHAT_SYSTEM_PROMPT);
+    expect(messages[1].content).not.toContain('Facts about the user:');
+  });
+});
+
+describe('chatFactBudget', () => {
+  it('a short post gives the facts their full share', () => {
+    expect(chatFactBudget({ ...base, content: 'q' })).toBe(CHAT_FACTS_TOKENS);
+  });
+
+  it('a long post leaves the facts less room, and the post still fits', () => {
+    const longJob = { ...job, rawText: 'x'.repeat(11_000) };
+    const budget = chatFactBudget({ ...base, job: longJob, content: 'q' });
+    expect(budget).toBeGreaterThan(0);
+    expect(budget).toBeLessThan(CHAT_FACTS_TOKENS);
+
+    const many = Array.from({ length: 500 }, (_, i) => ({
+      id: `fact-${i}`,
+      project: 'Hotel Booking',
+      statement: `Fact number ${i} about a Flutter screen.`,
+      tags: [],
+      updatedAt: new Date('2026-12-01'),
+    }));
+    const facts = selectFacts(many, ['Flutter'], budget);
+    expect(facts.length).toBeGreaterThan(0);
+    expect(() => buildChatPrompt({ ...base, job: longJob, facts, content: 'q' })).not.toThrow();
   });
 });

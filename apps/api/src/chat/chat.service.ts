@@ -15,6 +15,8 @@ import {
   type ChatStreamEvent,
 } from '@jobhunt/shared';
 import type { Env } from '../config/env';
+import { FactsService } from '../facts/facts.service';
+import { selectFacts } from '../facts/select-facts';
 import { AiWorker } from '../jobs/ai-worker/ai.worker';
 import { GpuGate } from '../llm/gpu-gate';
 import { LlmError } from '../llm/llm-errors';
@@ -26,7 +28,8 @@ import {
 } from '../llm/llm-provider';
 import { PrismaService } from '../prisma/prisma.service';
 import { toChatMessageDto } from './chat.mapper';
-import { buildChatPrompt, ChatTooLongError } from './chat-prompt';
+import { buildChatPrompt, chatFactBudget, ChatTooLongError } from './chat-prompt';
+import { citedFactIds, labelCitations, resolveCitations } from './citations';
 
 const PURPOSE = 'chat';
 const BUSY = 'An answer is still being written';
@@ -34,6 +37,8 @@ const NOT_SAVED = 'The answer could not be saved. Try again.';
 const UNEXPECTED = 'The answer failed. Try again.';
 /** Same margin as the prompt's own budget: a prompt this large means the estimate was off. */
 const CONTEXT_WARNING_MARGIN = 512;
+/** Facts cited this recently stay in the prompt, so a follow-up can refer to them. */
+const RECENT_TURNS = 6;
 
 /** Saved and ready to stream: the controller opens the SSE response only after this succeeds. */
 export interface StartedChat {
@@ -41,6 +46,8 @@ export interface StartedChat {
   userMessage: ChatMessage;
   assistantMessageId: string;
   prompt: LlmChatMessage[];
+  /** The fact labels this prompt offered (F1 → fact id); the saved answer cites the ids. */
+  labels: Map<string, string>;
 }
 
 interface Outcome {
@@ -66,6 +73,7 @@ export class ChatService implements OnApplicationBootstrap {
     private readonly gate: GpuGate,
     private readonly worker: AiWorker,
     private readonly config: ConfigService<Env, true>,
+    private readonly facts: FactsService,
   ) {}
 
   /** An answer cut off by a crash or restart is kept as stopped, never left "in progress". */
@@ -98,25 +106,52 @@ export class ChatService implements OnApplicationBootstrap {
     this.busy.add(userId);
     try {
       const job = await this.ownedJob(userId, jobId);
-      const history = await this.prisma.chatMessage.findMany({
-        where: { jobId: job.id, userId },
-        orderBy: { createdAt: 'asc' },
-        select: { role: true, content: true, status: true },
-      });
+      const [history, facts] = await Promise.all([
+        this.prisma.chatMessage.findMany({
+          where: { jobId: job.id, userId },
+          orderBy: { createdAt: 'asc' },
+          select: { role: true, content: true, status: true },
+        }),
+        this.facts.forPrompt(userId),
+      ]);
       const stored = jobExtractionSchema.safeParse(job.extraction);
+      const extraction = stored.success ? stored.data : null;
+      const context = {
+        title: job.title,
+        company: job.company,
+        rawText: job.rawText,
+        extraction,
+      };
+      const numCtx = this.config.get('OLLAMA_NUM_CTX', { infer: true });
+      const numPredict = this.config.get('CHAT_NUM_PREDICT', { infer: true });
+
+      // Facts that fit the job's skills (newest first without an analysis), keeping the ones
+      // the conversation cited lately. Saved answers cite ids; this prompt shows labels.
+      const skills = extraction
+        ? [...extraction.requiredSkills, ...extraction.preferredSkills]
+        : [];
+      const recent = new Set(history.slice(-RECENT_TURNS).flatMap((t) => citedFactIds(t.content)));
+      const chosen = selectFacts(
+        facts,
+        skills,
+        chatFactBudget({ job: context, content, numCtx, numPredict }),
+        recent,
+      );
+      const labels = new Map(chosen.map((fact) => [fact.label, fact.id]));
+      const labelOfId = new Map(chosen.map((fact) => [fact.id, fact.label]));
+
       let prompt: LlmChatMessage[];
       try {
         prompt = buildChatPrompt({
-          job: {
-            title: job.title,
-            company: job.company,
-            rawText: job.rawText,
-            extraction: stored.success ? stored.data : null,
-          },
-          history,
+          job: context,
+          facts: chosen,
+          history: history.map((turn) => ({
+            ...turn,
+            content: labelCitations(turn.content, labelOfId),
+          })),
           content,
-          numCtx: this.config.get('OLLAMA_NUM_CTX', { infer: true }),
-          numPredict: this.config.get('CHAT_NUM_PREDICT', { infer: true }),
+          numCtx,
+          numPredict,
         });
       } catch (error) {
         if (error instanceof ChatTooLongError) throw new BadRequestException([error.message]);
@@ -146,6 +181,7 @@ export class ChatService implements OnApplicationBootstrap {
         userMessage: toChatMessageDto(question),
         assistantMessageId: answer.id,
         prompt,
+        labels,
       };
     } catch (error) {
       this.busy.delete(userId);
@@ -220,7 +256,7 @@ export class ChatService implements OnApplicationBootstrap {
   }
 
   /**
-   * Saves the answer and its LlmCall together. The job (and so the message) may have been
+   * Saves the answer (its citations resolved to fact ids) and its LlmCall together. The job (and so the message) may have been
    * deleted meanwhile: then only the LlmCall is kept, without a job. Returns null when the
    * message is gone or could not be saved.
    */
@@ -253,7 +289,8 @@ export class ChatService implements OnApplicationBootstrap {
         const row = await tx.chatMessage.update({
           where: { id: message.id },
           data: {
-            content: outcome.content,
+            // Labels mean something only inside this prompt: store the facts' ids instead.
+            content: resolveCitations(outcome.content, started.labels),
             status: outcome.status,
             error: outcome.error,
             llmCallId: call.id,
