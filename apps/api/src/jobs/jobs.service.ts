@@ -16,15 +16,18 @@ export class JobsService {
   ) {}
 
   async list(userId: string, status?: JobStatus): Promise<Job[]> {
-    const jobs = await this.prisma.job.findMany({
-      where: { userId, ...(status && { status }) },
-      orderBy: { updatedAt: 'desc' },
-    });
-    return jobs.map(toJobDto);
+    const [jobs, factsChangedAt] = await Promise.all([
+      this.prisma.job.findMany({
+        where: { userId, ...(status && { status }) },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      this.factsChangedAt(userId),
+    ]);
+    return jobs.map((job) => toJobDto(job, factsChangedAt));
   }
 
   async get(userId: string, id: string): Promise<Job> {
-    return toJobDto(await this.findOwned(userId, id));
+    return this.toDto(userId, await this.findOwned(userId, id));
   }
 
   async create(userId: string, input: CreateJobInput): Promise<Job> {
@@ -40,7 +43,7 @@ export class JobsService {
       },
     });
     if (queue) this.extraction.notify();
-    return toJobDto(job);
+    return this.toDto(userId, job);
   }
 
   /** Puts the job's post in the analysis queue. Already queued or running: nothing changes. */
@@ -48,14 +51,14 @@ export class JobsService {
     const current = await this.findOwned(userId, id);
     if (current.rawText.trim() === '') throw new BadRequestException([POST_OR_NAMES]);
     if (current.extractionStatus === 'QUEUED' || current.extractionStatus === 'RUNNING') {
-      return toJobDto(current);
+      return this.toDto(userId, current);
     }
     const job = await this.prisma.job.update({
       where: { id: current.id },
       data: { extractionStatus: 'QUEUED', extractionQueuedAt: new Date(), extractionError: null },
     });
     this.extraction.notify();
-    return toJobDto(job);
+    return this.toDto(userId, job);
   }
 
   async update(userId: string, id: string, input: UpdateJobInput): Promise<Job> {
@@ -83,12 +86,25 @@ export class JobsService {
       where: { id: current.id },
       data: { ...input, ...(appliedAt && { appliedAt }) },
     });
-    return toJobDto(job);
+    return this.toDto(userId, job);
   }
 
   async remove(userId: string, id: string): Promise<void> {
     const { count } = await this.prisma.job.deleteMany({ where: { id, userId } });
     if (count === 0) throw new NotFoundException('Job not found');
+  }
+
+  private async toDto(userId: string, job: JobRow): Promise<Job> {
+    return toJobDto(job, await this.factsChangedAt(userId));
+  }
+
+  /** When the user last changed a fact: tells whether a stored match is out of date. */
+  private async factsChangedAt(userId: string): Promise<Date | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { factsChangedAt: true },
+    });
+    return user?.factsChangedAt ?? null;
   }
 
   private async findOwned(userId: string, id: string): Promise<JobRow> {

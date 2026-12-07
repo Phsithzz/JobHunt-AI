@@ -80,5 +80,5 @@ export async function createTestApp(
 }
 
 export async function resetDb(prisma: PrismaService): Promise<void> {
-  await prisma.$executeRaw`TRUNCATE "ChatMessage", "LlmCall", "Job", "RefreshToken", "User" RESTART IDENTITY CASCADE`;
+  await prisma.$executeRaw`TRUNCATE "ChatMessage", "LlmCall", "EvidenceFact", "Job", "RefreshToken", "User" RESTART IDENTITY CASCADE`;
 }
