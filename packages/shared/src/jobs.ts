@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { extractionStatusSchema, jobExtractionSchema } from './extraction';
+import { jobMatchSchema } from './match';
 
 /** A pasted post at least this long can stand in for the title and company (the AI fills them). */
 export const MIN_POST_CHARS = 50;
@@ -85,6 +86,13 @@ export const jobSchema = z.object({
   extractedAt: z.iso.datetime().nullable(),
   /** The post text changed after the analysis, or the stored result no longer fits the schema. */
   extractionStale: z.boolean(),
+  /** The match against the user's facts runs in the same queue as the analysis. */
+  matchStatus: extractionStatusSchema,
+  match: jobMatchSchema.nullable(),
+  matchError: z.string().nullable(),
+  matchedAt: z.iso.datetime().nullable(),
+  /** Facts or the analysis changed after the match, or the stored match no longer fits. */
+  matchStale: z.boolean(),
 });
 
 export const jobListSchema = z.array(jobSchema);
