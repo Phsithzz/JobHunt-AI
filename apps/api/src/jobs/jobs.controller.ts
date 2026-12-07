@@ -58,6 +58,14 @@ export class JobsController {
     return this.jobs.queueExtraction(userId, id);
   }
 
+  /** Queues a match against the user's facts; the result arrives later on GET /jobs/:id. */
+  @Post(':id/match')
+  @HttpCode(202)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } }) // each call is a model call on the GPU
+  match(@CurrentUserId() userId: string, @Param('id') id: string): Promise<Job> {
+    return this.jobs.queueMatch(userId, id);
+  }
+
   @Delete(':id')
   @HttpCode(204)
   remove(@CurrentUserId() userId: string, @Param('id') id: string): Promise<void> {

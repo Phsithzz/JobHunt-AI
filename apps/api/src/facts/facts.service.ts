@@ -3,6 +3,7 @@ import type { CreateFactInput, Fact, UpdateFactInput } from '@jobhunt/shared';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { toFactDto } from './fact.mapper';
+import type { FactForPrompt } from './select-facts';
 
 /**
  * The user's evidence facts. Every query is scoped to the owner, so another user's fact behaves
@@ -19,6 +20,14 @@ export class FactsService {
       orderBy: [{ project: 'asc' }, { createdAt: 'desc' }],
     });
     return facts.map(toFactDto);
+  }
+
+  /** Every fact of the user, in the shape a prompt needs (see selectFacts). */
+  forPrompt(userId: string): Promise<FactForPrompt[]> {
+    return this.prisma.evidenceFact.findMany({
+      where: { userId },
+      select: { id: true, project: true, statement: true, tags: true, updatedAt: true },
+    });
   }
 
   create(userId: string, input: CreateFactInput): Promise<Fact> {

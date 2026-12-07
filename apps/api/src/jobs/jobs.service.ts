@@ -3,6 +3,7 @@ import type { CreateJobInput, Job, JobStatus, UpdateJobInput } from '@jobhunt/sh
 import type { Job as JobRow } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiWorker } from './ai-worker/ai.worker';
+import { skillsToMatch } from '../match/match-refusal';
 import { toJobDto } from './job.mapper';
 
 const POST_OR_NAMES = 'rawText: Paste the job post, or fill in the title and company';
@@ -56,6 +57,26 @@ export class JobsService {
     const job = await this.prisma.job.update({
       where: { id: current.id },
       data: { extractionStatus: 'QUEUED', extractionQueuedAt: new Date(), extractionError: null },
+    });
+    this.worker.notify();
+    return this.toDto(userId, job);
+  }
+
+  /**
+   * Puts the job in the match queue. Refused with 400 until the post is analysed, the analysis
+   * found skills and the user has facts. Already queued or running: nothing changes.
+   */
+  async queueMatch(userId: string, id: string): Promise<Job> {
+    const current = await this.findOwned(userId, id);
+    const factCount = await this.prisma.evidenceFact.count({ where: { userId } });
+    const ready = skillsToMatch(current, factCount);
+    if ('refusal' in ready) throw new BadRequestException([ready.refusal]);
+    if (current.matchStatus === 'QUEUED' || current.matchStatus === 'RUNNING') {
+      return this.toDto(userId, current);
+    }
+    const job = await this.prisma.job.update({
+      where: { id: current.id },
+      data: { matchStatus: 'QUEUED', matchQueuedAt: new Date(), matchError: null },
     });
     this.worker.notify();
     return this.toDto(userId, job);
