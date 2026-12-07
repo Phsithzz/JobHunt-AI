@@ -1,7 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { jobSchema, type JobExtraction } from '@jobhunt/shared';
 import request from 'supertest';
-import { ExtractionWorker } from '../src/jobs/extraction/extraction.worker';
+import { AiWorker } from '../src/jobs/ai-worker/ai.worker';
 import { GpuGate } from '../src/llm/gpu-gate';
 import { LlmInvalidOutputError, LlmUnavailableError } from '../src/llm/llm-errors';
 import type { LlmProvider } from '../src/llm/llm-provider';
@@ -36,13 +36,13 @@ const EXTRACTION: JobExtraction = {
 describe('job extraction (e2e)', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
-  let worker: ExtractionWorker;
+  let worker: AiWorker;
   let alice: Agent;
 
   async function start(llm: LlmProvider) {
     ({ app, prisma } = await createTestApp({ llm }));
     await resetDb(prisma);
-    worker = app.get(ExtractionWorker);
+    worker = app.get(AiWorker);
     alice = request.agent(app.getHttpServer());
     await alice
       .post('/api/auth/register')
@@ -85,6 +85,23 @@ describe('job extraction (e2e)', () => {
   it('runOnce returns false when nothing is queued', async () => {
     await start(fakeLlm(EXTRACTION));
     await expect(worker.runOnce()).resolves.toBe(false);
+  });
+
+  it('takes the oldest queued task first', async () => {
+    const llm = fakeLlm(EXTRACTION);
+    await start(llm);
+    const newer = `${POST} Posted today.`;
+    const older = `${POST} Posted last week.`;
+    await paste(newer);
+    const { id } = await paste(older);
+    await prisma.job.update({
+      where: { id },
+      data: { extractionQueuedAt: new Date(Date.now() - 60_000) },
+    });
+
+    await worker.runOnce();
+
+    expect(llm.calls).toEqual([older]);
   });
 
   it('a second claim of the same job gets nothing', async () => {

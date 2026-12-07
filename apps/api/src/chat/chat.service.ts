@@ -15,7 +15,7 @@ import {
   type ChatStreamEvent,
 } from '@jobhunt/shared';
 import type { Env } from '../config/env';
-import { ExtractionWorker } from '../jobs/extraction/extraction.worker';
+import { AiWorker } from '../jobs/ai-worker/ai.worker';
 import { GpuGate } from '../llm/gpu-gate';
 import { LlmError } from '../llm/llm-errors';
 import {
@@ -64,7 +64,7 @@ export class ChatService implements OnApplicationBootstrap {
     private readonly prisma: PrismaService,
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
     private readonly gate: GpuGate,
-    private readonly worker: ExtractionWorker,
+    private readonly worker: AiWorker,
     private readonly config: ConfigService<Env, true>,
   ) {}
 

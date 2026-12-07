@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import type { CreateJobInput, Job, JobStatus, UpdateJobInput } from '@jobhunt/shared';
 import type { Job as JobRow } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { ExtractionWorker } from './extraction/extraction.worker';
+import { AiWorker } from './ai-worker/ai.worker';
 import { toJobDto } from './job.mapper';
 
 const POST_OR_NAMES = 'rawText: Paste the job post, or fill in the title and company';
@@ -12,7 +12,7 @@ const POST_OR_NAMES = 'rawText: Paste the job post, or fill in the title and com
 export class JobsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly extraction: ExtractionWorker,
+    private readonly worker: AiWorker,
   ) {}
 
   async list(userId: string, status?: JobStatus): Promise<Job[]> {
@@ -32,7 +32,7 @@ export class JobsService {
 
   async create(userId: string, input: CreateJobInput): Promise<Job> {
     const now = new Date();
-    // A job saved with its post is analysed in the background (see ExtractionWorker).
+    // A job saved with its post is analysed in the background (see AiWorker).
     const queue = input.rawText.trim() !== '';
     const job = await this.prisma.job.create({
       data: {
@@ -42,7 +42,7 @@ export class JobsService {
         ...(queue && { extractionStatus: 'QUEUED', extractionQueuedAt: now }),
       },
     });
-    if (queue) this.extraction.notify();
+    if (queue) this.worker.notify();
     return this.toDto(userId, job);
   }
 
@@ -57,7 +57,7 @@ export class JobsService {
       where: { id: current.id },
       data: { extractionStatus: 'QUEUED', extractionQueuedAt: new Date(), extractionError: null },
     });
-    this.extraction.notify();
+    this.worker.notify();
     return this.toDto(userId, job);
   }
 

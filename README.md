@@ -48,7 +48,7 @@ so it cannot invent experience you don't have.
 ### How the AI analysis works
 
 ```
-paste ad ─► POST /api/jobs ─► job QUEUED ─► ExtractionWorker ─► Ollama /api/chat
+paste ad ─► POST /api/jobs ─► job QUEUED ─► AiWorker ─► Ollama /api/chat
                                   ▲            (one at a time)   format = JSON schema
 web polls every 2.5 s ────────────┘                 │
                                                     ▼

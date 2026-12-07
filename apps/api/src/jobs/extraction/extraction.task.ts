@@ -1,127 +1,69 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  OnApplicationBootstrap,
-  OnApplicationShutdown,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { JobExtraction } from '@jobhunt/shared';
 import type { Env } from '../../config/env';
-import { GpuGate } from '../../llm/gpu-gate';
 import { LlmError } from '../../llm/llm-errors';
 import { LLM_PROVIDER, type LlmProvider, type LlmUsage } from '../../llm/llm-provider';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { AiTask } from '../ai-worker/ai-task';
 import { hashPostText } from '../job.mapper';
 import { fillableFields } from './apply-extraction';
 
 const PURPOSE = 'job-extraction';
-const POLL_MS = 5_000;
 const UNEXPECTED = 'The AI returned data in an unexpected shape. Try again.';
 
 type Claimed = { id: string; userId: string; rawText: string };
 
-/**
- * Analyses queued job posts one at a time (the GPU runs one model call at a time anyway). The
- * queue is the job table itself: QUEUED → RUNNING → DONE or FAILED.
- */
+/** Reads a queued job post with the model and fills the job from it (see AiWorker). */
 @Injectable()
-export class ExtractionWorker implements OnApplicationBootstrap, OnApplicationShutdown {
-  private readonly logger = new Logger(ExtractionWorker.name);
-  private readonly enabled: boolean;
-  private timer?: NodeJS.Timeout;
-  private draining = false;
-  private wakeAgain = false;
-  private stopped = false;
-  private current: string | null = null;
+export class ExtractionTask implements AiTask {
+  readonly name = 'analysis';
+  private readonly logger = new Logger(ExtractionTask.name);
 
   constructor(
     private readonly prisma: PrismaService,
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
     private readonly config: ConfigService<Env, true>,
-    private readonly gate: GpuGate,
-  ) {
-    this.enabled = config.get('EXTRACTION_WORKER', { infer: true }) === 'on';
-    // A chat held the GPU; queued posts can go now.
-    gate.onChatsEnded(() => this.notify());
+  ) {}
+
+  async next(): Promise<{ id: string; queuedAt: Date } | null> {
+    const job = await this.prisma.job.findFirst({
+      where: { extractionStatus: 'QUEUED' },
+      orderBy: { extractionQueuedAt: 'asc' },
+      select: { id: true, extractionQueuedAt: true },
+    });
+    return job && { id: job.id, queuedAt: job.extractionQueuedAt ?? new Date(0) };
   }
 
-  /** True while a post is with the model (a chat started now would wait for it). */
-  get running(): boolean {
-    return this.current !== null;
+  async claim(id: string): Promise<boolean> {
+    const { count } = await this.prisma.job.updateMany({
+      where: { id, extractionStatus: 'QUEUED' },
+      data: { extractionStatus: 'RUNNING' },
+    });
+    return count === 1;
   }
 
-  /** Work cut off by a restart goes back in the queue; then the loop starts (unless turned off). */
-  async onApplicationBootstrap(): Promise<void> {
+  async run(id: string): Promise<void> {
+    const job = await this.prisma.job.findUnique({
+      where: { id },
+      select: { id: true, userId: true, rawText: true },
+    });
+    if (!job) return; // deleted right after it was claimed
+    const started = Date.now();
+    try {
+      const { data, usage } = await this.llm.extractJob(job.rawText);
+      await this.saveResult(job, data, usage);
+    } catch (error) {
+      await this.saveFailure(job, error, Date.now() - started);
+    }
+  }
+
+  async recover(): Promise<number> {
     const { count } = await this.prisma.job.updateMany({
       where: { extractionStatus: 'RUNNING' },
       data: { extractionStatus: 'QUEUED' },
     });
-    if (count > 0) this.logger.log(`Re-queued ${count} analysis job(s) left running`);
-    if (!this.enabled) return;
-    this.timer = setInterval(() => this.notify(), POLL_MS);
-    this.notify();
-  }
-
-  onApplicationShutdown(): void {
-    this.stopped = true;
-    clearInterval(this.timer);
-  }
-
-  /** Called when a job was queued. Cheap: starts a drain unless one is already running. */
-  notify(): void {
-    if (!this.enabled || this.stopped) return;
-    if (this.draining) {
-      this.wakeAgain = true;
-      return;
-    }
-    void this.drain();
-  }
-
-  private async drain(): Promise<void> {
-    this.draining = true;
-    try {
-      do {
-        this.wakeAgain = false;
-        while (!this.stopped && (await this.runOnce())) {
-          // keep going while there is work
-        }
-      } while (this.wakeAgain && !this.stopped);
-    } catch (error) {
-      this.logger.error(`Extraction loop failed: ${String(error)}`);
-    } finally {
-      this.draining = false;
-    }
-  }
-
-  /** Analyses the oldest queued job. Returns false when there was nothing to do. */
-  async runOnce(): Promise<boolean> {
-    if (this.gate.chatActive) return false; // a chat has the GPU; we are woken when it ends
-    const next = await this.prisma.job.findFirst({
-      where: { extractionStatus: 'QUEUED' },
-      orderBy: { extractionQueuedAt: 'asc' },
-      select: { id: true, userId: true, rawText: true },
-    });
-    if (!next) return false;
-
-    // Conditional update: of several claimers, exactly one sees count === 1.
-    const claimed = await this.prisma.job.updateMany({
-      where: { id: next.id, extractionStatus: 'QUEUED' },
-      data: { extractionStatus: 'RUNNING' },
-    });
-    if (claimed.count !== 1) return false;
-
-    const started = Date.now();
-    this.current = next.id;
-    try {
-      const { data, usage } = await this.llm.extractJob(next.rawText);
-      await this.saveResult(next, data, usage);
-    } catch (error) {
-      await this.saveFailure(next, error, Date.now() - started);
-    } finally {
-      this.current = null;
-    }
-    return true;
+    return count;
   }
 
   private async saveResult(job: Claimed, data: JobExtraction, usage: LlmUsage): Promise<void> {

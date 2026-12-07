@@ -8,7 +8,7 @@ import {
 import request from 'supertest';
 import { ACCESS_COOKIE } from '../src/auth/auth-cookies';
 import { ChatService } from '../src/chat/chat.service';
-import { ExtractionWorker } from '../src/jobs/extraction/extraction.worker';
+import { AiWorker } from '../src/jobs/ai-worker/ai.worker';
 import { GpuGate } from '../src/llm/gpu-gate';
 import { LlmTimeoutError, LlmUnavailableError } from '../src/llm/llm-errors';
 import type { LlmChatChunk, LlmChatMessage } from '../src/llm/llm-provider';
@@ -173,7 +173,7 @@ describe('chat service (e2e)', () => {
     const analysis = gate();
     await start(['Hi'], () => analysis.opened.then(() => EXTRACTION));
     const jobId = await createJob();
-    const worker = app.get(ExtractionWorker);
+    const worker = app.get(AiWorker);
     const running = worker.runOnce();
     await waitFor(() => worker.running);
 

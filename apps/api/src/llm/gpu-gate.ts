@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 /**
  * The GPU runs one model call at a time, so a waiting chat user matters more than a queued
- * analysis. While a chat answers, the extraction worker claims no new jobs; when the last chat
+ * analysis. While a chat answers, the AI worker claims no new work; when the last chat
  * ends, listeners (the worker) are told so it can continue.
  */
 @Injectable()
