@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { ChatModule } from './chat/chat.module';
 import { UserThrottlerGuard } from './common/user-throttler.guard';
 import { validateEnv } from './config/env';
+import { FactsModule } from './facts/facts.module';
 import { HealthModule } from './health/health.module';
 import { JobsModule } from './jobs/jobs.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -19,6 +20,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AuthModule,
     HealthModule,
     JobsModule,
+    FactsModule,
     ChatModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: UserThrottlerGuard }],
