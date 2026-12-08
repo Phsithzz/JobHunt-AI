@@ -20,6 +20,7 @@ model User {
   llmCalls       LlmCall[]
   chatMessages   ChatMessage[]
   facts          EvidenceFact[]
+  accessTokens   AccessToken[]
   // Last time a fact was added, edited or deleted: a match made before it is out of date.
   factsChangedAt DateTime?
 }
@@ -110,6 +111,21 @@ model EvidenceFact {
   updatedAt DateTime @updatedAt
 
   @@index([userId, project])
+}
+
+/// A personal access token: lets an MCP server read the user's jobs and facts and add notes.
+model AccessToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  tokenHash  String    @unique // SHA-256 of the token; the token itself is never stored
+  prefix     String // the 8 characters after "jh_", to tell tokens apart in the list
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  @@index([userId])
 }
 
 /// One call to a language model: what it cost and how it ended.

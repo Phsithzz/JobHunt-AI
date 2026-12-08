@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { AccessTokensModule } from './access-tokens/access-tokens.module';
 import { AuthModule } from './auth/auth.module';
 import { ChatModule } from './chat/chat.module';
 import { UserThrottlerGuard } from './common/user-throttler.guard';
@@ -22,6 +23,7 @@ import { PrismaModule } from './prisma/prisma.module';
     JobsModule,
     FactsModule,
     ChatModule,
+    AccessTokensModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: UserThrottlerGuard }],
 })
