@@ -9,9 +9,11 @@ import 'package:jobhunt_mobile/features/auth/domain/repositories/auth_repository
 import 'package:jobhunt_mobile/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:jobhunt_mobile/features/auth/presentation/pages/login_page.dart';
 import 'package:jobhunt_mobile/features/facts/domain/repositories/facts_repository.dart';
+import 'package:jobhunt_mobile/features/jobs/data/models/job_model.dart';
 import 'package:jobhunt_mobile/features/jobs/domain/repositories/jobs_repository.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../support/fixtures.dart';
 import '../../support/mocks.dart';
 
 const user = User(id: 'u1', email: 'ann@example.com');
@@ -19,17 +21,19 @@ const user = User(id: 'u1', email: 'ann@example.com');
 void main() {
   late MockAuthRepository auth;
   late MockJobsRepository jobs;
+  late MockFactsRepository facts;
 
   setUp(() async {
     await sl.reset();
     auth = MockAuthRepository();
     jobs = MockJobsRepository();
+    facts = MockFactsRepository();
     when(() => auth.sessionExpired).thenAnswer((_) => const Stream.empty());
     when(() => jobs.getJobs()).thenAnswer((_) async => const Right([]));
     sl
       ..registerSingleton<AuthRepository>(auth)
       ..registerSingleton<JobsRepository>(jobs)
-      ..registerSingleton<FactsRepository>(MockFactsRepository());
+      ..registerSingleton<FactsRepository>(facts);
     registerUseCasesAndBlocs();
   });
 
@@ -81,6 +85,28 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Your jobs'), findsOneWidget);
+  });
+
+  testWidgets('tapping a job opens its page, and back returns to the board', (
+    tester,
+  ) async {
+    final job = JobModel.fromJson(jobJson());
+    when(
+      () => auth.getCurrentUser(),
+    ).thenAnswer((_) async => const Right(user));
+    when(() => jobs.getJobs()).thenAnswer((_) async => Right([job]));
+    when(() => jobs.getJob('job-1')).thenAnswer((_) async => Right(job));
+    when(() => facts.getFacts()).thenAnswer((_) async => const Right([]));
+    await openApp(tester);
+
+    await tester.tap(find.text('Flutter Developer'));
+    await tester.pumpAndSettle();
+    expect(find.text('AI analysis'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Your jobs'), findsOneWidget);
+    verify(() => jobs.getJobs()).called(2); // reloaded on the way back
   });
 
   testWidgets('signing out goes back to the sign-in page', (tester) async {

@@ -48,6 +48,18 @@ String coverageText(JobMatch match) {
   return '$required · ${match.preferred.matched} of ${match.preferred.total} preferred';
 }
 
+/// `Lead with: Recipe App (3 skills), Weather App (1 skill)`, or `null` when there is none.
+String? leadWithText(List<RecommendedProject> projects) {
+  if (projects.isEmpty) return null;
+  final list = projects
+      .map(
+        (p) =>
+            '${p.project} (${p.skills} ${p.skills == 1 ? 'skill' : 'skills'})',
+      )
+      .join(', ');
+  return 'Lead with: $list';
+}
+
 /// The note shown when the api dropped citations to facts the AI was never shown.
 String? rejectedText(int count) {
   if (count == 0) return null;

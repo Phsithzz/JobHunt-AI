@@ -95,6 +95,17 @@ void main() {
     );
   });
 
+  test('leadWithText', () {
+    expect(leadWithText(const []), isNull);
+    expect(
+      leadWithText(const [
+        RecommendedProject(project: 'Recipe App', skills: 3),
+        RecommendedProject(project: 'Weather App', skills: 1),
+      ]),
+      'Lead with: Recipe App (3 skills), Weather App (1 skill)',
+    );
+  });
+
   test('optionLabel and workModeLabel', () {
     expect(optionLabel('full-time'), 'Full-time');
     expect(optionLabel('junior'), 'Junior');
