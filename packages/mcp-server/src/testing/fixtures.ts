@@ -14,6 +14,7 @@ export function makeJob(overrides: Partial<Job> = {}): Job {
     salaryMax: null,
     status: 'SAVED',
     appliedAt: null,
+    interviewAt: null,
     notes: null,
     createdAt: ISO,
     updatedAt: ISO,

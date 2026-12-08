@@ -43,6 +43,16 @@ describe('paste-only jobs', () => {
     expect(updateJobSchema.parse({ title: null })).toEqual({ title: null });
   });
 
+  it('updateJobSchema accepts an interview time and null', () => {
+    const at = '2026-12-09T03:00:00.000Z';
+    expect(updateJobSchema.parse({ interviewAt: at })).toEqual({ interviewAt: at });
+    expect(updateJobSchema.parse({ interviewAt: '2026-12-09T10:00:00+07:00' }).interviewAt).toBe(
+      '2026-12-09T10:00:00+07:00',
+    );
+    expect(updateJobSchema.parse({ interviewAt: null })).toEqual({ interviewAt: null });
+    expect(updateJobSchema.safeParse({ interviewAt: 'tomorrow' }).success).toBe(false);
+  });
+
   it('jobSchema accepts a job with a null title and a DONE extraction', () => {
     const now = new Date().toISOString();
     const job = {
@@ -55,6 +65,7 @@ describe('paste-only jobs', () => {
       salaryMax: null,
       status: 'SAVED',
       appliedAt: null,
+      interviewAt: null,
       notes: null,
       createdAt: now,
       updatedAt: now,

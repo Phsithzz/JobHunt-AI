@@ -75,6 +75,10 @@ model Job {
   status    JobStatus @default(SAVED)
   appliedAt DateTime?
   notes     String?
+
+  interviewAt    DateTime? // when the interview starts (UTC)
+  remindedDayAt  DateTime? // the day-before reminder went out; reset when interviewAt changes
+  remindedHourAt DateTime? // the hour-before reminder went out; reset when interviewAt changes
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
@@ -95,6 +99,7 @@ model Job {
   @@index([userId, status])
   @@index([extractionStatus, extractionQueuedAt])
   @@index([matchStatus, matchQueuedAt])
+  @@index([interviewAt])
 }
 
 /// One checkable statement about something the user did in a project: the evidence the AI

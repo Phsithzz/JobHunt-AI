@@ -127,6 +127,64 @@ describe('jobs (e2e)', () => {
     expect(res.body).toMatchObject({ notes: null, sourceUrl: null });
   });
 
+  it('PATCH sets and clears the interview time', async () => {
+    const { body: job } = await createJob(alice).expect(201);
+    expect(job.interviewAt).toBeNull();
+
+    const set = await alice
+      .patch(`/api/jobs/${job.id}`)
+      .send({ interviewAt: '2026-12-09T10:00:00+07:00' })
+      .expect(200);
+    expect(set.body.interviewAt).toBe('2026-12-09T03:00:00.000Z');
+    expect(jobSchema.parse(set.body).interviewAt).toBe('2026-12-09T03:00:00.000Z');
+
+    const cleared = await alice
+      .patch(`/api/jobs/${job.id}`)
+      .send({ interviewAt: null })
+      .expect(200);
+    expect(cleared.body.interviewAt).toBeNull();
+  });
+
+  it('PATCH rejects an interview time that is not a date', async () => {
+    const { body: job } = await createJob(alice).expect(201);
+    await alice.patch(`/api/jobs/${job.id}`).send({ interviewAt: 'tomorrow' }).expect(400);
+  });
+
+  it('changing interviewAt resets the reminder marks', async () => {
+    const { body: job } = await createJob(alice).expect(201);
+    const first = '2026-12-09T03:00:00.000Z';
+    await alice.patch(`/api/jobs/${job.id}`).send({ interviewAt: first }).expect(200);
+    const sent = new Date('2026-12-08T03:00:00Z');
+    const marks = () =>
+      prisma.job.findUniqueOrThrow({
+        where: { id: job.id },
+        select: { remindedDayAt: true, remindedHourAt: true },
+      });
+    const markSent = () =>
+      prisma.job.update({
+        where: { id: job.id },
+        data: { remindedDayAt: sent, remindedHourAt: sent },
+      });
+
+    // The web form sends every field on each save: saving the notes must not re-arm reminders.
+    await markSent();
+    await alice
+      .patch(`/api/jobs/${job.id}`)
+      .send({ interviewAt: '2026-12-09T10:00:00+07:00', notes: 'bring the portfolio' })
+      .expect(200);
+    expect(await marks()).toEqual({ remindedDayAt: sent, remindedHourAt: sent });
+
+    await alice
+      .patch(`/api/jobs/${job.id}`)
+      .send({ interviewAt: '2026-12-10T03:00:00.000Z' })
+      .expect(200);
+    expect(await marks()).toEqual({ remindedDayAt: null, remindedHourAt: null });
+
+    await markSent();
+    await alice.patch(`/api/jobs/${job.id}`).send({ interviewAt: null }).expect(200);
+    expect(await marks()).toEqual({ remindedDayAt: null, remindedHourAt: null });
+  });
+
   it('PATCH with an empty body is 400', async () => {
     const { body: job } = await createJob(alice).expect(201);
     await alice.patch(`/api/jobs/${job.id}`).send({}).expect(400);

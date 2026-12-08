@@ -25,6 +25,8 @@ export const MAX_NOTES_CHARS = 5_000;
 export const MAX_NOTE_CHARS = 1_000;
 
 const notes = z.string().max(MAX_NOTES_CHARS);
+/** When the interview starts; any ISO time with an offset, stored as UTC. */
+const interviewAt = z.iso.datetime({ offset: true });
 
 type SalaryRange = { salaryMin?: number | null; salaryMax?: number | null };
 const salaryInOrder = ({ salaryMin, salaryMax }: SalaryRange) =>
@@ -66,6 +68,7 @@ export const updateJobSchema = z
     salaryMax: salary.nullable().optional(),
     notes: notes.nullable().optional(),
     status: jobStatusSchema.optional(),
+    interviewAt: interviewAt.nullable().optional(),
   })
   .refine((fields) => Object.keys(fields).length > 0, { error: 'Send at least one field' })
   .refine(salaryInOrder, salaryIssue);
@@ -89,6 +92,8 @@ export const jobSchema = z.object({
   salaryMax: z.int().nullable(),
   status: jobStatusSchema,
   appliedAt: z.iso.datetime().nullable(),
+  /** When the interview starts (the api reminds the user's phone a day and an hour before). */
+  interviewAt: z.iso.datetime().nullable(),
   notes: z.string().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
