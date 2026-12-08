@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -179,5 +181,35 @@ void main() {
       act: (cubit) => cubit.changeStatus(JobStatus.saved),
       expect: () => <JobDetailState>[],
     );
+  });
+
+  group('leaving the page before the api answers', () {
+    test('a load ends quietly', () async {
+      final answer = Completer<Either<Failure, Job>>();
+      when(() => jobs.getJob('job-1')).thenAnswer((_) => answer.future);
+      final cubit = build();
+      final loading = cubit.load();
+
+      await cubit.close();
+      answer.complete(Right(job));
+
+      await expectLater(loading, completes);
+    });
+
+    test('a status change ends quietly', () async {
+      final answer = Completer<Either<Failure, Job>>();
+      when(() => jobs.getJob('job-1')).thenAnswer((_) async => Right(job));
+      when(
+        () => jobs.updateJobStatus('job-1', JobStatus.applied),
+      ).thenAnswer((_) => answer.future);
+      final cubit = build();
+      await cubit.load();
+      final changing = cubit.changeStatus(JobStatus.applied);
+
+      await cubit.close();
+      answer.complete(Right(job.copyWith(status: JobStatus.applied)));
+
+      await expectLater(changing, completes);
+    });
   });
 }

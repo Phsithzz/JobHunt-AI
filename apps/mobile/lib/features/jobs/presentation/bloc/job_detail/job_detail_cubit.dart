@@ -32,6 +32,8 @@ class JobDetailCubit extends Cubit<JobDetailState> {
       _getJob(GetJobParams(_jobId)),
       _getFacts(const NoParams()),
     ).wait;
+    // The page was left while the api answered: a closed Cubit cannot emit.
+    if (isClosed) return;
 
     // Without the facts every cited fact would look deleted, so they fail the page too.
     final failure =
@@ -78,6 +80,7 @@ class JobDetailCubit extends Cubit<JobDetailState> {
     final result = await _updateJobStatus(
       UpdateJobStatusParams(id: job.id, status: status),
     );
+    if (isClosed) return;
     result.fold(
       (failure) => emit(_ready(job, actionError: failure.message)),
       (updated) => emit(_ready(updated)),

@@ -109,6 +109,27 @@ void main() {
     verify(() => jobs.getJobs()).called(2); // reloaded on the way back
   });
 
+  testWidgets('the session ending on a job page goes to sign-in cleanly', (
+    tester,
+  ) async {
+    final job = JobModel.fromJson(jobJson());
+    when(
+      () => auth.getCurrentUser(),
+    ).thenAnswer((_) async => const Right(user));
+    when(() => auth.logout()).thenAnswer((_) async => const Right(null));
+    when(() => jobs.getJobs()).thenAnswer((_) async => Right([job]));
+    when(() => jobs.getJob('job-1')).thenAnswer((_) async => Right(job));
+    when(() => facts.getFacts()).thenAnswer((_) async => const Right([]));
+    await openApp(tester);
+    await tester.tap(find.text('Flutter Developer'));
+    await tester.pumpAndSettle();
+
+    sl<AuthBloc>().add(const AuthLogoutRequested());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoginView), findsOneWidget);
+  });
+
   testWidgets('signing out goes back to the sign-in page', (tester) async {
     when(
       () => auth.getCurrentUser(),
