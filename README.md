@@ -9,18 +9,20 @@ so it cannot invent experience you don't have.
 > background. Store short facts about your own projects, match a job against them skill by
 > skill, and chat about the job: every claim about you cites one of your facts, and the api
 > checks each citation. Claude Code or Claude Desktop can read your jobs and facts and add notes
-> through an MCP server. See the [roadmap](#roadmap).
+> through an MCP server. An [Android app](#mobile-app-android) (Flutter) shows the same board
+> and job pages. See the [roadmap](#roadmap).
 
 ## Stack
 
-| Part    | Tech                                                                        |
-| ------- | --------------------------------------------------------------------------- |
-| Web     | Next.js 16 (App Router, Cache Components, `proxy.ts`), React 19, Tailwind 4 |
-| Data    | TanStack Query 5 on the client, a small `fetch` client shared by every call |
-| API     | NestJS 12, Prisma 7, PostgreSQL 17 + pgvector, `@nestjs/jwt`, throttler     |
-| Shared  | Zod 4 schemas in `packages/shared`: forms, api validation and OpenAPI docs  |
-| AI      | Ollama (`qwen3.5:4b`) on the local GPU, behind an `LlmProvider` interface   |
-| Tooling | pnpm workspaces, Jest + Supertest, oxlint / ESLint, Prettier, Docker, CI    |
+| Part    | Tech                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------- |
+| Web     | Next.js 16 (App Router, Cache Components, `proxy.ts`), React 19, Tailwind 4                 |
+| Data    | TanStack Query 5 on the client, a small `fetch` client shared by every call                 |
+| API     | NestJS 12, Prisma 7, PostgreSQL 17 + pgvector, `@nestjs/jwt`, throttler                     |
+| Mobile  | Flutter 3.44 (Android): flutter_bloc, Clean Architecture, go_router, get_it, `package:http` |
+| Shared  | Zod 4 schemas in `packages/shared`: forms, api validation and OpenAPI docs                  |
+| AI      | Ollama (`qwen3.5:4b`) on the local GPU, behind an `LlmProvider` interface                   |
+| Tooling | pnpm workspaces, Jest + Supertest, oxlint / ESLint, Prettier, Docker, CI                    |
 
 ## What works today
 
@@ -291,6 +293,43 @@ pnpm dev                                    # api on :3001, web on :3000
 
 The app refuses to start when a required variable is missing.
 
+## Mobile app (Android)
+
+`apps/mobile` is a Flutter app for the same account: sign in, see your jobs by status, move a job
+to another column, and read a job's AI analysis and match (with the facts behind each skill).
+Adding jobs, running an analysis or a match, chat and facts stay in the web app.
+
+It talks to the api through the web app's `/api/*` proxy, with the same cookie session as the
+browser: the app keeps the `access_token` and `refresh_token` cookies in Android's secure storage
+and refreshes the session once when a request gets a 401. So the Docker stack (or `pnpm dev`) has
+to be running; Ollama only matters for analyses started from the web app.
+
+Requirements: Flutter 3.44 and an Android emulator or phone.
+
+```bash
+cd apps/mobile
+flutter pub get
+flutter run                     # emulator: the app calls http://10.0.2.2:3000 (your computer)
+```
+
+On a real phone on the same Wi-Fi, pass your computer's LAN address, and allow port 3000 through
+Windows Firewall (inbound TCP rule):
+
+```bash
+flutter run --dart-define=API_URL=http://192.168.1.20:3000
+```
+
+Checks (CI runs the same in the `mobile` job):
+
+```bash
+flutter test
+flutter analyze
+dart format --output=none --set-exit-if-changed lib test
+```
+
+The code follows Clean Architecture: `lib/core` (api client, errors, use-case base, dependency
+injection, router) and `lib/features/<auth|jobs|facts>/{data,domain,presentation}`.
+
 ## Scripts (from the repo root)
 
 | Command          | What it does                                                                 |
@@ -312,6 +351,7 @@ database whose name does not end in `_test`.
 apps/
   api/        NestJS API (Prisma schema and migrations in apps/api/prisma)
   web/        Next.js web app (src/proxy.ts, src/lib/api for the fetch client)
+  mobile/     Flutter Android app (lib/core, lib/features/*/{data,domain,presentation})
 packages/
   shared/     Zod schemas + types shared by api and web
   mcp-server/ MCP server (stdio) that lets Claude read jobs and facts and add notes
@@ -322,16 +362,17 @@ docker-compose.yml
 
 ## Roadmap
 
-| #   | Milestone                                                                  |
-| --- | -------------------------------------------------------------------------- |
-| M0  | Monorepo, Docker Compose, health check, CI ✅                              |
-| M1  | Auth (JWT + rotating refresh token), jobs CRUD, status board, OpenAPI ✅   |
-| M2  | `LlmProvider` + Ollama, extract structured requirements from a job post ✅ |
-| M3  | Evidence facts, job ↔ facts matching, citation check ✅                    |
-| M4  | Streaming chat over SSE ✅ (built before M3)                               |
-| M5  | MCP server so Claude Code / Desktop can read jobs and facts ✅             |
-| M6  | Playwright E2E, embeddings + pgvector (RAG), demo recording                |
-| M7  | Optional: a Claude API provider, compared with Ollama on real job posts    |
+| #   | Milestone                                                                        |
+| --- | -------------------------------------------------------------------------------- |
+| M0  | Monorepo, Docker Compose, health check, CI ✅                                    |
+| M1  | Auth (JWT + rotating refresh token), jobs CRUD, status board, OpenAPI ✅         |
+| M2  | `LlmProvider` + Ollama, extract structured requirements from a job post ✅       |
+| M3  | Evidence facts, job ↔ facts matching, citation check ✅                          |
+| M4  | Streaming chat over SSE ✅ (built before M3)                                     |
+| M5  | MCP server so Claude Code / Desktop can read jobs and facts ✅                   |
+| M6  | Playwright E2E, embeddings + pgvector (RAG), demo recording                      |
+| M7  | Optional: a Claude API provider, compared with Ollama on real job posts          |
+| P2  | Flutter Android app: sign in, board, job page ✅; interview reminders (FCM) next |
 
 The app is meant to run locally; it is not deployed.
 

@@ -7,3 +7,5 @@ apps/api/src/generated
 # Written by the Nest and Next generators; next dev re-adds its block, so leave them as generated.
 **/AGENTS.md
 .superpowers
+# The Flutter app is formatted by dart format.
+apps/mobile
