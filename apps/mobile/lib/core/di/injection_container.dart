@@ -21,9 +21,17 @@ import '../../features/jobs/domain/usecases/get_jobs.dart';
 import '../../features/jobs/domain/usecases/update_job_status.dart';
 import '../../features/jobs/presentation/bloc/board/board_bloc.dart';
 import '../../features/jobs/presentation/bloc/job_detail/job_detail_cubit.dart';
+import '../../features/notifications/data/datasources/devices_remote_data_source.dart';
+import '../../features/notifications/data/repositories/devices_repository_impl.dart';
+import '../../features/notifications/domain/repositories/devices_repository.dart';
+import '../../features/notifications/domain/usecases/register_device.dart';
+import '../../features/notifications/domain/usecases/unregister_this_device.dart';
+import '../../features/notifications/presentation/bloc/push_cubit.dart';
 import '../constants/api_constants.dart';
 import '../network/api_client.dart';
 import '../network/session_store.dart';
+import '../push/firebase_push_messaging.dart';
+import '../push/push_messaging.dart';
 
 /// The service locator: `sl<GetJobs>()` hands back the one the app was wired with.
 final sl = GetIt.instance;
@@ -36,6 +44,7 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton(
     () => ApiClient(baseUrl: apiUrl, session: sl(), client: sl()),
   );
+  sl.registerLazySingleton<PushMessaging>(FirebasePushMessaging.new);
 
   //! Data sources
   sl.registerLazySingleton<AuthRemoteDataSource>(
@@ -47,6 +56,9 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<FactsRemoteDataSource>(
     () => FactsRemoteDataSourceImpl(client: sl()),
   );
+  sl.registerLazySingleton<DevicesRemoteDataSource>(
+    () => DevicesRemoteDataSourceImpl(client: sl()),
+  );
 
   //! Repositories
   sl.registerLazySingleton<AuthRepository>(
@@ -57,6 +69,9 @@ Future<void> initDependencies() async {
   );
   sl.registerLazySingleton<FactsRepository>(
     () => FactsRepositoryImpl(remote: sl()),
+  );
+  sl.registerLazySingleton<DevicesRepository>(
+    () => DevicesRepositoryImpl(remote: sl()),
   );
 
   registerUseCasesAndBlocs();
@@ -74,6 +89,10 @@ void registerUseCasesAndBlocs() {
   sl.registerLazySingleton(() => GetJob(sl()));
   sl.registerLazySingleton(() => UpdateJobStatus(sl()));
   sl.registerLazySingleton(() => GetFacts(sl()));
+  sl.registerLazySingleton(() => RegisterDevice(sl()));
+  sl.registerLazySingleton(
+    () => UnregisterThisDevice(messaging: sl(), repository: sl()),
+  );
 
   //! Blocs
   // One AuthBloc for the whole app: the router listens to it.
@@ -83,8 +102,14 @@ void registerUseCasesAndBlocs() {
       login: sl(),
       logout: sl(),
       watchSessionExpired: sl(),
+      unregisterDevice: sl(),
     ),
     dispose: (bloc) => bloc.close(),
+  );
+  // One for the whole app: main.dart starts it, JobHuntApp reacts to it.
+  sl.registerLazySingleton(
+    () => PushCubit(messaging: sl(), registerDevice: sl()),
+    dispose: (cubit) => cubit.close(),
   );
   // A new BoardBloc each time the board opens; BlocProvider closes it.
   sl.registerFactory(() => BoardBloc(getJobs: sl(), updateJobStatus: sl()));

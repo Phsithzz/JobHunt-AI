@@ -14,9 +14,11 @@ import 'package:jobhunt_mobile/features/jobs/domain/usecases/get_jobs.dart';
 import 'package:jobhunt_mobile/features/jobs/domain/usecases/update_job_status.dart';
 import 'package:jobhunt_mobile/features/jobs/presentation/bloc/board/board_bloc.dart';
 import 'package:jobhunt_mobile/features/jobs/presentation/pages/board_page.dart';
+import 'package:jobhunt_mobile/features/notifications/domain/usecases/unregister_this_device.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../../../support/fixtures.dart';
+import '../../../../support/fake_push_messaging.dart';
 import '../../../../support/mocks.dart';
 
 void main() {
@@ -51,6 +53,10 @@ void main() {
       login: Login(auth),
       logout: Logout(auth),
       watchSessionExpired: WatchSessionExpired(auth),
+      unregisterDevice: UnregisterThisDevice(
+        messaging: FakePushMessaging(),
+        repository: MockDevicesRepository(),
+      ),
     );
     addTearDown(board.close);
     addTearDown(authBloc.close);

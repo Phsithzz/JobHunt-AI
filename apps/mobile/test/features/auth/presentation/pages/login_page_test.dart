@@ -12,8 +12,10 @@ import 'package:jobhunt_mobile/features/auth/domain/usecases/logout.dart';
 import 'package:jobhunt_mobile/features/auth/domain/usecases/watch_session_expired.dart';
 import 'package:jobhunt_mobile/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:jobhunt_mobile/features/auth/presentation/pages/login_page.dart';
+import 'package:jobhunt_mobile/features/notifications/domain/usecases/unregister_this_device.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../../../support/fake_push_messaging.dart';
 import '../../../../support/mocks.dart';
 
 const user = User(id: 'u1', email: 'ann@example.com');
@@ -39,6 +41,10 @@ void main() {
       login: Login(repository),
       logout: Logout(repository),
       watchSessionExpired: WatchSessionExpired(repository),
+      unregisterDevice: UnregisterThisDevice(
+        messaging: FakePushMessaging(),
+        repository: MockDevicesRepository(),
+      ),
     );
     return tester.pumpWidget(
       MaterialApp(

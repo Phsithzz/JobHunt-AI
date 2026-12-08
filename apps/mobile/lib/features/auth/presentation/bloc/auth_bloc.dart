@@ -10,6 +10,7 @@ import '../../domain/usecases/get_current_user.dart';
 import '../../domain/usecases/login.dart';
 import '../../domain/usecases/logout.dart';
 import '../../domain/usecases/watch_session_expired.dart';
+import '../../../notifications/domain/usecases/unregister_this_device.dart';
 
 part 'auth_event.dart';
 part 'auth_state.dart';
@@ -21,6 +22,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     required this._login,
     required this._logout,
     required WatchSessionExpired watchSessionExpired,
+    required this._unregisterDevice,
   }) : super(const AuthState()) {
     on<AuthStarted>(_onStarted);
     on<AuthLoginRequested>(_onLoginRequested);
@@ -34,6 +36,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final GetCurrentUser _getCurrentUser;
   final Login _login;
   final Logout _logout;
+  final UnregisterThisDevice _unregisterDevice;
   late final StreamSubscription<void> _expired;
 
   Future<void> _onStarted(AuthStarted event, Emitter<AuthState> emit) async {
@@ -81,6 +84,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthLogoutRequested event,
     Emitter<AuthState> emit,
   ) async {
+    // First, while the session still works: no more reminders on this phone.
+    await _unregisterDevice(const NoParams());
     // The session is gone from this phone whatever the api answered.
     await _logout(const NoParams());
     emit(const AuthState(status: AuthStatus.unauthenticated));
