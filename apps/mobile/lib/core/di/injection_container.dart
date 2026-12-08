@@ -19,6 +19,7 @@ import '../../features/jobs/domain/repositories/jobs_repository.dart';
 import '../../features/jobs/domain/usecases/get_job.dart';
 import '../../features/jobs/domain/usecases/get_jobs.dart';
 import '../../features/jobs/domain/usecases/update_job_status.dart';
+import '../../features/jobs/presentation/bloc/board/board_bloc.dart';
 import '../constants/api_constants.dart';
 import '../network/api_client.dart';
 import '../network/session_store.dart';
@@ -84,4 +85,6 @@ void registerUseCasesAndBlocs() {
     ),
     dispose: (bloc) => bloc.close(),
   );
+  // A new BoardBloc each time the board opens; BlocProvider closes it.
+  sl.registerFactory(() => BoardBloc(getJobs: sl(), updateJobStatus: sl()));
 }
