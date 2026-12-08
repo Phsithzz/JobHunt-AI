@@ -34,6 +34,14 @@ services:
       OLLAMA_URL: http://host.docker.internal:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b-q4_K_M}
       EXTRACTION_WORKER: 'on'
+      # Interview reminders: put the Firebase service-account key in ./secrets and set
+      # FIREBASE_SERVICE_ACCOUNT_FILE=/run/secrets/jobhunt/firebase-service-account.json in the
+      # root .env. Left empty, push is off and everything else works.
+      FIREBASE_SERVICE_ACCOUNT_FILE: ${FIREBASE_SERVICE_ACCOUNT_FILE:-}
+      REMINDER_TIME_ZONE: ${REMINDER_TIME_ZONE:-Asia/Bangkok}
+      REMINDER_WORKER: 'on'
+    volumes:
+      - ./secrets:/run/secrets/jobhunt:ro
     extra_hosts:
       - 'host.docker.internal:host-gateway' # Docker Desktop has it already; Linux needs this
     # No published port: only the web app (and other containers) can reach the api, so nothing

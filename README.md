@@ -236,6 +236,8 @@ Guard rails:
 | GET    | `/api/tokens`                  | your active access tokens (no secrets) |
 | POST   | `/api/tokens`                  | create one; the only time it is shown  |
 | DELETE | `/api/tokens/:id`              | revoke                                 |
+| PUT    | `/api/devices`                 | register this phone for reminders; 204 |
+| DELETE | `/api/devices`                 | stop reminders on this phone; 204      |
 | GET    | `/api/health`                  | public; 503 when the database is down  |
 
 `Authorization: Bearer jh_…` (a personal access token) works instead of the cookies on
@@ -274,22 +276,25 @@ pnpm dev                                    # api on :3001, web on :3000
 
 ### Environment (api)
 
-| Variable                      | Default                  | Meaning                                        |
-| ----------------------------- | ------------------------ | ---------------------------------------------- |
-| `DATABASE_URL`                |                          | required                                       |
-| `JWT_ACCESS_SECRET`           |                          | required, at least 32 characters               |
-| `COOKIE_SECURE`               | `false`                  | `true` behind HTTPS                            |
-| `ACCESS_TOKEN_TTL_SECONDS`    | `900`                    |                                                |
-| `REFRESH_TOKEN_TTL_DAYS`      | `7`                      |                                                |
-| `REFRESH_REUSE_GRACE_SECONDS` | `30`                     | how long a just-rotated refresh token is valid |
-| `TRUST_PROXY_HOPS`            | `0`                      | trusted proxies that may set X-Forwarded-For   |
-| `OLLAMA_URL`                  | `http://localhost:11434` | Docker: `host.docker.internal`                 |
-| `OLLAMA_MODEL`                | `qwen3.5:4b-q4_K_M`      |                                                |
-| `OLLAMA_NUM_CTX`              | `8192`                   | context tokens; longer posts are refused       |
-| `OLLAMA_TIMEOUT_MS`           | `180000`                 |                                                |
-| `CHAT_NUM_PREDICT`            | `1024`                   | longest chat answer, in tokens                 |
-| `EXTRACTION_WORKER`           | `on`                     | `off` stops the background worker (tests)      |
-| `NODE_ENV`                    |                          | `production` turns the OpenAPI docs off        |
+| Variable                        | Default                  | Meaning                                        |
+| ------------------------------- | ------------------------ | ---------------------------------------------- |
+| `DATABASE_URL`                  |                          | required                                       |
+| `JWT_ACCESS_SECRET`             |                          | required, at least 32 characters               |
+| `COOKIE_SECURE`                 | `false`                  | `true` behind HTTPS                            |
+| `ACCESS_TOKEN_TTL_SECONDS`      | `900`                    |                                                |
+| `REFRESH_TOKEN_TTL_DAYS`        | `7`                      |                                                |
+| `REFRESH_REUSE_GRACE_SECONDS`   | `30`                     | how long a just-rotated refresh token is valid |
+| `TRUST_PROXY_HOPS`              | `0`                      | trusted proxies that may set X-Forwarded-For   |
+| `OLLAMA_URL`                    | `http://localhost:11434` | Docker: `host.docker.internal`                 |
+| `OLLAMA_MODEL`                  | `qwen3.5:4b-q4_K_M`      |                                                |
+| `OLLAMA_NUM_CTX`                | `8192`                   | context tokens; longer posts are refused       |
+| `OLLAMA_TIMEOUT_MS`             | `180000`                 |                                                |
+| `CHAT_NUM_PREDICT`              | `1024`                   | longest chat answer, in tokens                 |
+| `EXTRACTION_WORKER`             | `on`                     | `off` stops the background worker (tests)      |
+| `FIREBASE_SERVICE_ACCOUNT_FILE` |                          | path to the Firebase key; empty: push is off   |
+| `REMINDER_TIME_ZONE`            | `Asia/Bangkok`           | the zone a reminder writes the time in         |
+| `REMINDER_WORKER`               | `on`                     | `off` stops the reminder loop (tests)          |
+| `NODE_ENV`                      |                          | `production` turns the OpenAPI docs off        |
 
 The app refuses to start when a required variable is missing.
 
@@ -329,6 +334,31 @@ dart format --output=none --set-exit-if-changed lib test
 
 The code follows Clean Architecture: `lib/core` (api client, errors, use-case base, dependency
 injection, router) and `lib/features/<auth|jobs|facts>/{data,domain,presentation}`.
+
+### Interview reminders
+
+Set a job's interview time in the web app (job page → Interview). The api then reminds every phone
+you signed in on, through Firebase Cloud Messaging: `Interview on Wed 9 Dec, 10:00` a day before
+and `Interview in 1 hour` an hour before. Tapping one opens the job in the app. The api sends them
+only while it runs: a reminder whose time passed while your computer was off is skipped, and
+nothing is sent after the interview starts.
+
+Push needs a Firebase project of your own (the free plan is enough). Without it the app and the
+api work as before, with push off.
+
+1. In the [Firebase console](https://console.firebase.google.com), create a project and add an
+   Android app with the package name `com.phsithzz.jobhunt_mobile`.
+2. Download `google-services.json` into `apps/mobile/android/app/`.
+3. Project settings → Service accounts → Generate new private key. Save it as
+   `secrets/firebase-service-account.json`.
+4. Point the api at the key. Docker: add
+   `FIREBASE_SERVICE_ACCOUNT_FILE=/run/secrets/jobhunt/firebase-service-account.json` to the root
+   `.env`, then `docker compose up -d --build`. `pnpm dev`: set
+   `FIREBASE_SERVICE_ACCOUNT_FILE=../../secrets/firebase-service-account.json` in `apps/api/.env`.
+5. Run the app again (`flutter run`), sign in and allow notifications.
+
+Both files stay out of git (`secrets/` and `google-services.json` are ignored). The key can send
+pushes for your project: keep it private, and delete it in the console if it leaks.
 
 ## Scripts (from the repo root)
 
