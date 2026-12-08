@@ -1,0 +1,78 @@
+import { readFileSync } from 'node:fs';
+import { cert, initializeApp } from 'firebase-admin/app';
+import { getMessaging, type BatchResponse, type MulticastMessage } from 'firebase-admin/messaging';
+import type { PushMessage, PushSender } from './push-sender';
+
+/** One multicast through FCM: `getMessaging(app).sendEachForMulticast`, or a fake in tests. */
+export type MulticastSend = (message: MulticastMessage) => Promise<BatchResponse>;
+
+/** FCM error codes that mean the token will never work again. */
+const DEAD_TOKEN_CODES = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+]);
+
+const VARIABLE = 'FIREBASE_SERVICE_ACCOUNT_FILE';
+
+/** Sends through Firebase Cloud Messaging with the project's service-account key. */
+export class FirebasePushSender implements PushSender {
+  readonly enabled = true;
+
+  constructor(private readonly multicast: MulticastSend) {}
+
+  /**
+   * Reads the service-account key. A bad file stops the api from starting, so a broken setup is
+   * noticed at once; the error never shows the file's content (it holds a private key).
+   */
+  static fromFile(path: string): FirebasePushSender {
+    let key: unknown;
+    try {
+      key = JSON.parse(readFileSync(path, 'utf8'));
+    } catch {
+      throw new Error(`${VARIABLE}: cannot read ${path} as JSON`);
+    }
+    if (!isServiceAccount(key)) {
+      throw new Error(`${VARIABLE}: ${path} is not a service account key`);
+    }
+    const app = initializeApp(
+      {
+        credential: cert({
+          projectId: key.project_id,
+          clientEmail: key.client_email,
+          privateKey: key.private_key,
+        }),
+      },
+      'jobhunt-push',
+    );
+    const messaging = getMessaging(app);
+    return new FirebasePushSender((message) => messaging.sendEachForMulticast(message));
+  }
+
+  async send(tokens: string[], message: PushMessage): Promise<{ deadTokens: string[] }> {
+    if (tokens.length === 0) return { deadTokens: [] };
+    const result = await this.multicast({
+      tokens,
+      notification: { title: message.title, body: message.body },
+      data: message.data,
+      // Shown at once even when the phone is idle (a reminder is time-sensitive).
+      android: { priority: 'high' },
+    });
+    const deadTokens = result.responses.flatMap((response, i) =>
+      !response.success && DEAD_TOKEN_CODES.has(response.error?.code ?? '') ? [tokens[i]] : [],
+    );
+    return { deadTokens };
+  }
+}
+
+type ServiceAccountKey = { project_id: string; client_email: string; private_key: string };
+
+function isServiceAccount(value: unknown): value is ServiceAccountKey {
+  if (typeof value !== 'object' || value === null) return false;
+  const key = value as Record<string, unknown>;
+  return (
+    key['type'] === 'service_account' &&
+    typeof key['project_id'] === 'string' &&
+    typeof key['client_email'] === 'string' &&
+    typeof key['private_key'] === 'string'
+  );
+}

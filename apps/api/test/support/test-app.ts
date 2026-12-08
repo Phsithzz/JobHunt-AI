@@ -12,6 +12,7 @@ import {
   type LlmUsage,
 } from '../../src/llm/llm-provider';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { PUSH_SENDER, type PushMessage, type PushSender } from '../../src/push/push-sender';
 
 type FakeBehaviour =
   | JobExtraction
@@ -89,16 +90,47 @@ export function fakeLlm(
   };
 }
 
+export type FakePush = PushSender & {
+  /** Every send, in order. */
+  sent: { tokens: string[]; message: PushMessage }[];
+  /** Tokens to report as gone for good. */
+  deadTokens: string[];
+  /** How many of the next sends throw (Firebase unreachable). */
+  failNext: number;
+};
+
+/** A stand-in for Firebase: remembers what it was asked to send. */
+export function fakePush(): FakePush {
+  const push: FakePush = {
+    enabled: true,
+    sent: [],
+    deadTokens: [],
+    failNext: 0,
+    send(tokens, message) {
+      if (push.failNext > 0) {
+        push.failNext -= 1;
+        return Promise.reject(new Error('fcm.googleapis.com unreachable'));
+      }
+      push.sent.push({ tokens, message });
+      return Promise.resolve({ deadTokens: tokens.filter((t) => push.deadTokens.includes(t)) });
+    },
+  };
+  return push;
+}
+
 /** The real app (real Prisma, test database), configured exactly like main.ts. */
 export async function createTestApp(
-  options: ConfigureAppOptions & { llm?: LlmProvider } = {},
+  options: ConfigureAppOptions & { llm?: LlmProvider; push?: PushSender } = {},
 ): Promise<{ app: NestExpressApplication; prisma: PrismaService }> {
-  const { llm, ...appOptions } = options;
+  const { llm, push, ...appOptions } = options;
   // Tests never reach a real model: without an explicit fake, every call fails.
   const provider = llm ?? fakeLlm(new LlmUnavailableError('No language model in tests'));
+  // Nor Firebase: without an explicit fake, sends are recorded and dropped.
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(LLM_PROVIDER)
     .useValue(provider)
+    .overrideProvider(PUSH_SENDER)
+    .useValue(push ?? fakePush())
     .compile();
   const app = configureApp(moduleRef.createNestApplication<NestExpressApplication>(), appOptions);
   await app.init();

@@ -27,7 +27,33 @@ describe('validateEnv', () => {
       OLLAMA_NUM_CTX: 8192,
       OLLAMA_TIMEOUT_MS: 180000,
       EXTRACTION_WORKER: 'on',
+      REMINDER_WORKER: 'on',
+      REMINDER_TIME_ZONE: 'Asia/Bangkok',
     });
+  });
+
+  it('no file means push is off', () => {
+    expect(validateEnv(minimal).FIREBASE_SERVICE_ACCOUNT_FILE).toBeUndefined();
+    expect(
+      validateEnv({ ...minimal, FIREBASE_SERVICE_ACCOUNT_FILE: '' }).FIREBASE_SERVICE_ACCOUNT_FILE,
+    ).toBeUndefined();
+    expect(
+      validateEnv({ ...minimal, FIREBASE_SERVICE_ACCOUNT_FILE: '/run/secrets/jobhunt/key.json' })
+        .FIREBASE_SERVICE_ACCOUNT_FILE,
+    ).toBe('/run/secrets/jobhunt/key.json');
+  });
+
+  it('REMINDER_TIME_ZONE must be a real time zone', () => {
+    expect(
+      validateEnv({ ...minimal, REMINDER_TIME_ZONE: 'Europe/London' }).REMINDER_TIME_ZONE,
+    ).toBe('Europe/London');
+    expect(() => validateEnv({ ...minimal, REMINDER_TIME_ZONE: 'Mars/Base' })).toThrow(
+      /REMINDER_TIME_ZONE/,
+    );
+  });
+
+  it('only accepts on or off for REMINDER_WORKER', () => {
+    expect(() => validateEnv({ ...minimal, REMINDER_WORKER: 'maybe' })).toThrow(/REMINDER_WORKER/);
   });
 
   it('CHAT_NUM_PREDICT defaults to 1024 and rejects 10', () => {

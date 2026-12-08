@@ -21,7 +21,25 @@ const envSchema = z.object({
   CHAT_NUM_PREDICT: z.coerce.number().int().min(64).default(1024),
   // off: no background loop (tests call runOnce() themselves)
   EXTRACTION_WORKER: z.enum(['on', 'off']).default('on'),
+  // Interview reminders through FCM. The service-account key's path; unset or empty: push is off.
+  FIREBASE_SERVICE_ACCOUNT_FILE: z
+    .string()
+    .optional()
+    .transform((path) => path?.trim() || undefined),
+  // The zone the reminder's "Wed 9 Dec, 10:00" is written in (the api has no user time zone).
+  REMINDER_TIME_ZONE: z.string().default('Asia/Bangkok').refine(isTimeZone, 'Unknown time zone'),
+  // off: no reminder loop (tests call runOnce() themselves)
+  REMINDER_WORKER: z.enum(['on', 'off']).default('on'),
 });
+
+function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type Env = z.infer<typeof envSchema>;
 
