@@ -81,6 +81,21 @@ void main() {
     }
   });
 
+  testWidgets('a card shows the interview time', (tester) async {
+    final at = DateTime(2026, 12, 9, 10).toUtc().toIso8601String();
+    when(() => jobs.getJobs()).thenAnswer(
+      (_) async => Right([JobModel.fromJson(jobJson(interviewAt: at))]),
+    );
+    await show(tester);
+    expect(find.text('Interview Wed 9 Dec, 10:00'), findsOneWidget);
+  });
+
+  testWidgets('no interview time, no line', (tester) async {
+    await show(tester);
+    expect(find.textContaining('Interview Wed'), findsNothing);
+    expect(find.textContaining(RegExp(r'^Interview \w{3} ')), findsNothing);
+  });
+
   testWidgets('an empty column says so', (tester) async {
     await show(tester);
     await tester.tap(find.text('Offer (0)'));

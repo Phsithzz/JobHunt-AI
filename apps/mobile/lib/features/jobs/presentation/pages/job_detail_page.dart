@@ -120,6 +120,14 @@ class _Header extends StatelessWidget {
             ),
             if (job.appliedAt case final appliedAt?)
               Text('Applied on ${formatDate(appliedAt)}'),
+            if (job.interviewAt case final at?)
+              Text(
+                'Interview ${formatInterview(at)}',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
           ],
         ),
         if (salary != null) Text(salary),

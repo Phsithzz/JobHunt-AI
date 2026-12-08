@@ -29,6 +29,11 @@ class JobCard extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (company != null) Text(company),
+            if (job.interviewAt case final at?)
+              Text(
+                'Interview ${formatInterview(at)}',
+                style: TextStyle(color: Theme.of(context).colorScheme.primary),
+              ),
             AiBadge(status: job.extractionStatus),
             AiBadge(
               status: job.matchStatus,

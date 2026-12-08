@@ -77,6 +77,12 @@ void main() {
     expect(find.text('Full-time'), findsOneWidget);
   });
 
+  testWidgets('shows the interview time', (tester) async {
+    final at = DateTime(2026, 12, 9, 10).toUtc().toIso8601String();
+    await show(tester, jobJson(status: 'INTERVIEW', interviewAt: at));
+    expect(find.text('Interview Wed 9 Dec, 10:00'), findsOneWidget);
+  });
+
   testWidgets('shows the match with the facts behind it', (tester) async {
     await show(tester, jobJson());
     await scrollTo(tester, find.text('Lead with: Recipe App (3 skills)'));

@@ -90,6 +90,31 @@ String formatDate(DateTime date) {
   return '${local.year}-${two(local.month)}-${two(local.day)}';
 }
 
+const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// `Wed 9 Dec, 10:00` in the phone's time zone: the shape the web and the reminder use.
+String formatInterview(DateTime at) {
+  final local = at.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final day =
+      '${_weekdays[local.weekday - 1]} ${local.day} ${_months[local.month - 1]}';
+  return '$day, ${two(local.hour)}:${two(local.minute)}';
+}
+
 /// `1200000` → `1,200,000`, like `toLocaleString('en-US')`.
 String _amount(num value) {
   final text = value == value.truncate()

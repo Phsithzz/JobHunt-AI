@@ -26,6 +26,14 @@ void main() {
     expect(job.match!.recommendedProjects.single.project, 'Recipe App');
   });
 
+  test('reads the interview time as UTC, and none', () {
+    final job = JobModel.fromJson(
+      jobJson(interviewAt: '2026-12-09T03:00:00.000Z'),
+    );
+    expect(job.interviewAt, DateTime.utc(2026, 12, 9, 3));
+    expect(JobModel.fromJson(jobJson()).interviewAt, isNull);
+  });
+
   test('a job that was never analysed or matched', () {
     final job = JobModel.fromJson(
       jobJson(withMatch: false, extractionStatus: 'NONE')

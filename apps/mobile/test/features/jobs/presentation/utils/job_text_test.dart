@@ -116,6 +116,19 @@ void main() {
     expect(workModeLabel('unknown'), 'Not stated');
   });
 
+  test('formatInterview shows the local day, date and 24-hour time', () {
+    expect(formatInterview(DateTime(2026, 12, 9, 10)), 'Wed 9 Dec, 10:00');
+    expect(formatInterview(DateTime(2026, 12, 9, 9, 5)), 'Wed 9 Dec, 09:05');
+    expect(
+      formatInterview(DateTime(2026, 12, 31, 23, 30)),
+      'Thu 31 Dec, 23:30',
+    );
+    expect(
+      formatInterview(DateTime(2026, 12, 9, 10).toUtc()),
+      'Wed 9 Dec, 10:00',
+    );
+  });
+
   test('formatDate uses the local date', () {
     expect(formatDate(DateTime(2026, 12, 8, 23, 59)), '2026-12-08');
     expect(formatDate(DateTime(2026, 1, 5)), '2026-01-05');
