@@ -17,14 +17,11 @@ part 'auth_state.dart';
 /// Who is signed in. One for the whole app: the router redirects on its state.
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   AuthBloc({
-    required GetCurrentUser getCurrentUser,
-    required Login login,
-    required Logout logout,
+    required this._getCurrentUser,
+    required this._login,
+    required this._logout,
     required WatchSessionExpired watchSessionExpired,
-  }) : _getCurrentUser = getCurrentUser,
-       _login = login,
-       _logout = logout,
-       super(const AuthState()) {
+  }) : super(const AuthState()) {
     on<AuthStarted>(_onStarted);
     on<AuthLoginRequested>(_onLoginRequested);
     on<AuthLogoutRequested>(_onLogoutRequested);
