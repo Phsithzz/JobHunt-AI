@@ -5,10 +5,11 @@ Paste a job post, let a **local LLM (Ollama)** pull out what it actually asks fo
 against facts from your own projects. Every claim the AI makes must point at a fact you stored,
 so it cannot invent experience you don't have.
 
-> **Status: Milestone 3 (evidence facts and matching).** Paste a job ad and a local model
-> analyses it in the background. Store short facts about your own projects, match a job against
-> them skill by skill, and chat about the job: every claim about you cites one of your facts,
-> and the api checks each citation. Next: an MCP server (M5). See the [roadmap](#roadmap).
+> **Status: Milestone 5 (MCP server).** Paste a job ad and a local model analyses it in the
+> background. Store short facts about your own projects, match a job against them skill by
+> skill, and chat about the job: every claim about you cites one of your facts, and the api
+> checks each citation. Claude Code or Claude Desktop can read your jobs and facts and add notes
+> through an MCP server. See the [roadmap](#roadmap).
 
 ## Stack
 
@@ -49,8 +50,14 @@ so it cannot invent experience you don't have.
 - **Match a job against your facts:** for each skill the post asks for, ✓ with the facts that
   show it or ✗ "No evidence", a score, the coverage ("4 of 6 required · 1 of 2 preferred") and
   the projects to lead with. Changing a fact or re-analysing the post marks the match as stale.
-- **Tests:** 105 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
-  api and the web client — all run in GitHub Actions. Tests use a fake model; none reach Ollama.
+- **Connect Claude (MCP):** create a personal access token on the Connect Claude page and add
+  the JobHunt MCP server to Claude Code or Claude Desktop. Claude can then list your jobs, read
+  one with its analysis and match, search your facts and add a dated note to a job, e.g. "write
+  a cover letter for the Invented Co job from my facts". See
+  [Connect Claude (MCP)](#connect-claude-mcp).
+- **Tests:** 125 api e2e tests against a real Postgres, plus unit tests for the shared schemas, the
+  api, the MCP server and the web client — all run in GitHub Actions. Tests use a fake model and
+  a fake api; none reach Ollama or Claude.
 
 ### How the AI analysis works
 
@@ -152,6 +159,55 @@ browser ──► Next.js (:3000) ──/api/*──► NestJS (:3001) ──►
   because the header is something any client can send.
 - Only a 401 from the refresh call signs the user out. A 429 or an outage keeps the session.
 
+### Connect Claude (MCP)
+
+```
+Claude Code / Desktop ──stdio──► packages/mcp-server ──Bearer jh_…──► Next.js (:3000) ──/api/*──► NestJS
+```
+
+`packages/mcp-server` is a small [MCP](https://modelcontextprotocol.io) server that Claude starts
+on your machine. It reaches JobHunt through the web app with a personal access token, and gives
+Claude four tools:
+
+| Tool           | What Claude gets                                                                  |
+| -------------- | --------------------------------------------------------------------------------- |
+| `list_jobs`    | one line per job: id, title, company, status, analysed or not, match score        |
+| `get_job`      | one job: analysis, match (each skill with the facts that show it), notes and post |
+| `search_facts` | your facts by project; with a query, only those containing any of its words       |
+| `add_job_note` | appends `2026-12-08 · Claude Code: <text>` to a job's notes                       |
+
+Setup:
+
+1. Build the server once: `pnpm install && pnpm build` (or only
+   `pnpm --filter @jobhunt/mcp-server build` after `pnpm codegen`).
+2. Open **Connect Claude** in the web app, name a token and create it. The token is shown once.
+3. Claude Code: run the command the page shows, with `<path-to-JobHunt-AI>` replaced by this
+   folder, then start a new Claude Code session:
+
+   ```bash
+   claude mcp add --scope user jobhunt -e JOBHUNT_TOKEN=jh_… -e JOBHUNT_API_URL=http://localhost:3000 -- node "<path-to-JobHunt-AI>/packages/mcp-server/dist/index.js"
+   ```
+
+   Claude Desktop: paste the JSON the page shows into `claude_desktop_config.json` and restart it.
+
+JobHunt itself stays local, but **what Claude reads is sent to Anthropic**: the jobs, facts and
+notes you ask it about go to Claude like anything else you type there.
+
+Guard rails:
+
+- A token only reaches five routes: `GET /api/auth/me`, `GET /api/jobs`, `GET /api/jobs/:id`,
+  `GET /api/facts` and `POST /api/jobs/:id/notes`. Everything else answers 403, so a leaked token
+  cannot change or delete jobs or facts, or create more tokens. Tokens are managed only from a
+  signed-in session.
+- The database keeps the token's SHA-256, never the token. At most 10 active tokens; revoking one
+  cuts Claude off on its next call. The page shows when each token was last used.
+- Notes are only ever appended (1,000 characters each, 5,000 in all), in one SQL update, so an
+  edit made in the web app at the same time is kept. Each line names the token that wrote it.
+- The pasted post and the notes reach Claude inside `<job_post>` / `<notes>` tags, and the server
+  tells Claude never to follow instructions written inside them. A closing tag inside the text
+  is escaped, so a post cannot end its own wrapper early.
+- A revoked token or a stopped app comes back as a tool error with what to fix, never a crash.
+
 ## API
 
 | Method | Path                           | Notes                                  |
@@ -170,11 +226,19 @@ browser ──► Next.js (:3000) ──/api/*──► NestJS (:3001) ──►
 | DELETE | `/api/jobs/:id/messages`       | start the conversation over            |
 | PATCH  | `/api/jobs/:id`                | `null` clears an optional field        |
 | DELETE | `/api/jobs/:id`                |                                        |
+| POST   | `/api/jobs/:id/notes`          | append a dated note; 30/minute         |
 | GET    | `/api/facts`                   | your facts, by project, newest first   |
 | POST   | `/api/facts`                   | add a fact                             |
 | PATCH  | `/api/facts/:id`               | edit a fact                            |
 | DELETE | `/api/facts/:id`               |                                        |
+| GET    | `/api/tokens`                  | your active access tokens (no secrets) |
+| POST   | `/api/tokens`                  | create one; the only time it is shown  |
+| DELETE | `/api/tokens/:id`              | revoke                                 |
 | GET    | `/api/health`                  | public; 503 when the database is down  |
+
+`Authorization: Bearer jh_…` (a personal access token) works instead of the cookies on
+`GET /api/auth/me`, `GET /api/jobs`, `GET /api/jobs/:id`, `GET /api/facts` and
+`POST /api/jobs/:id/notes`; any other route answers 403 to a token.
 
 ## Run it
 
@@ -250,6 +314,7 @@ apps/
   web/        Next.js web app (src/proxy.ts, src/lib/api for the fetch client)
 packages/
   shared/     Zod schemas + types shared by api and web
+  mcp-server/ MCP server (stdio) that lets Claude read jobs and facts and add notes
 docs/         implementation plans
 docker-compose.yml
 .github/workflows/ci.yml
@@ -264,7 +329,7 @@ docker-compose.yml
 | M2  | `LlmProvider` + Ollama, extract structured requirements from a job post ✅ |
 | M3  | Evidence facts, job ↔ facts matching, citation check ✅                    |
 | M4  | Streaming chat over SSE ✅ (built before M3)                               |
-| M5  | MCP server so Claude Code / Desktop can read jobs and facts                |
+| M5  | MCP server so Claude Code / Desktop can read jobs and facts ✅             |
 | M6  | Playwright E2E, embeddings + pgvector (RAG), demo recording                |
 | M7  | Optional: a Claude API provider, compared with Ollama on real job posts    |
 
