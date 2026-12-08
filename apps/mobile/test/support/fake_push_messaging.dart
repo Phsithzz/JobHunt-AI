@@ -12,6 +12,9 @@ class FakePushMessaging implements PushMessaging {
   String fid = 'fid-a';
   String? _current;
   bool unregistered = false;
+
+  /// Thrown by [unregister], as FCM does when the phone is offline.
+  Object? unregisterError;
   int permissionRequests = 0;
   int registrations = 0;
 
@@ -50,6 +53,7 @@ class FakePushMessaging implements PushMessaging {
 
   @override
   Future<void> unregister() async {
+    if (unregisterError case final error?) throw error;
     unregistered = true;
     _current = null;
   }

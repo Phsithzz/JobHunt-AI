@@ -41,6 +41,18 @@ void main() {
     expect(messaging.unregistered, isTrue);
   });
 
+  test(
+    'FCM failing to unregister (offline) does not stop the sign-out',
+    () async {
+      when(
+        () => repository.unregister('fid-a'),
+      ).thenAnswer((_) async => const Right(null));
+      messaging.unregisterError = Exception('SERVICE_NOT_AVAILABLE');
+
+      expect(await build()(const NoParams()), const Right<Failure, void>(null));
+    },
+  );
+
   test('never registered in this run: nothing to tell the api', () async {
     await messaging.unregister();
     messaging.unregistered = false;

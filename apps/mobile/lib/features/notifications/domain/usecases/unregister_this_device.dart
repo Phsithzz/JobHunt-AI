@@ -18,7 +18,12 @@ class UnregisterThisDevice implements UseCase<void, NoParams> {
   Future<Either<Failure, void>> call(NoParams params) async {
     final id = messaging.currentId;
     if (id != null) await repository.unregister(id);
-    await messaging.unregister();
+    try {
+      await messaging.unregister();
+    } on Object {
+      // FCM could not be reached (offline). Sign-out must still happen. The api was told above
+      // if it could be; if not, reminders may reach this phone until someone signs in on it.
+    }
     return const Right(null);
   }
 }
