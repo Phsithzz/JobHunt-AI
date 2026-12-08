@@ -21,6 +21,7 @@ model User {
   chatMessages   ChatMessage[]
   facts          EvidenceFact[]
   accessTokens   AccessToken[]
+  devices        DeviceToken[]
   // Last time a fact was added, edited or deleted: a match made before it is out of date.
   factsChangedAt DateTime?
 }
@@ -119,6 +120,19 @@ model EvidenceFact {
 }
 
 /// A personal access token: lets an MCP server read the user's jobs and facts and add notes.
+/// A phone that gets the user's interview reminders. The token is the phone's FCM registration
+/// token: it moves to whoever registered it last, so a shared phone only gets one account's pushes.
+model DeviceToken {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token      String   @unique
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
 model AccessToken {
   id         String    @id @default(cuid())
   userId     String

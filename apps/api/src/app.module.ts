@@ -5,6 +5,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AccessTokensModule } from './access-tokens/access-tokens.module';
 import { AuthModule } from './auth/auth.module';
 import { ChatModule } from './chat/chat.module';
+import { DevicesModule } from './devices/devices.module';
 import { UserThrottlerGuard } from './common/user-throttler.guard';
 import { validateEnv } from './config/env';
 import { FactsModule } from './facts/facts.module';
@@ -24,6 +25,7 @@ import { PrismaModule } from './prisma/prisma.module';
     FactsModule,
     ChatModule,
     AccessTokensModule,
+    DevicesModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: UserThrottlerGuard }],
 })
