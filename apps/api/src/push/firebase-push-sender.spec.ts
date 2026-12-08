@@ -66,6 +66,27 @@ describe('FirebasePushSender', () => {
     await expect(push.send(['fid-a'], message)).rejects.toThrow(/ENOTFOUND/);
   });
 
+  it('rejects when no phone got it for a reason that may pass (FCM down)', async () => {
+    // sendEachForMulticast resolves even then: each failed request becomes a failed response.
+    const { push } = sender({
+      responses: [failed('app/network-error'), failed('messaging/installation-id-not-registered')],
+      successCount: 0,
+      failureCount: 2,
+    } as BatchResponse);
+
+    await expect(push.send(['fid-a', 'gone'], message)).rejects.toThrow(/app\/network-error/);
+  });
+
+  it('every phone gone for good is not an error', async () => {
+    const { push } = sender({
+      responses: [failed('messaging/installation-id-not-registered')],
+      successCount: 0,
+      failureCount: 1,
+    } as BatchResponse);
+
+    await expect(push.send(['gone'], message)).resolves.toEqual({ deadTokens: ['gone'] });
+  });
+
   it('sends nothing for no tokens', async () => {
     const { push, calls } = sender({ responses: [], successCount: 0, failureCount: 0 });
     expect(await push.send([], message)).toEqual({ deadTokens: [] });

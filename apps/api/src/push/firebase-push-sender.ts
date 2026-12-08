@@ -66,6 +66,12 @@ export class FirebasePushSender implements PushSender {
     const deadTokens = result.responses.flatMap((response, i) =>
       !response.success && response.error?.code === DEAD_CODE ? [tokens[i]] : [],
     );
+    // A failed request (FCM or the network down) comes back as a failed response, not a throw.
+    // When no phone got the message and one may still, throw so the reminder is tried again.
+    const retry = result.responses.find((r) => !r.success && r.error?.code !== DEAD_CODE);
+    if (result.successCount === 0 && retry) {
+      throw new Error(`No phone got the message: ${retry.error?.code ?? 'unknown error'}`);
+    }
     return { deadTokens };
   }
 }
