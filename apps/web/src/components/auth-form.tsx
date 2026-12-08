@@ -78,8 +78,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
     </label>
   );
 
+  // method="post": if the page's JavaScript never runs (a dev server opened from another host, a
+  // chunk that fails to load), the browser submits the form itself, and a GET would put the
+  // password in the URL, the browser history and server logs.
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+    <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       {field('email', 'Email', 'email', 'email')}
       {field(
         'password',
