@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BatchResponse, MulticastMessage } from 'firebase-admin/messaging';
+import type { BatchResponse, FidMulticastMessage } from 'firebase-admin/messaging';
 import { FirebasePushSender } from './firebase-push-sender';
 import type { PushMessage } from './push-sender';
 
@@ -15,7 +15,7 @@ const failed = (code: string) => ({ success: false, error: { code, message: code
 const ok = { success: true, messageId: 'm' };
 
 function sender(answer: BatchResponse | Error) {
-  const calls: MulticastMessage[] = [];
+  const calls: FidMulticastMessage[] = [];
   const push = new FirebasePushSender(async (multicast) => {
     calls.push(multicast);
     if (answer instanceof Error) throw answer;
@@ -32,11 +32,11 @@ describe('FirebasePushSender', () => {
   it('sends one multicast with the message', async () => {
     const { push, calls } = sender({ responses: [ok, ok], successCount: 2, failureCount: 0 });
 
-    await push.send(['fcm-token-a', 'fcm-token-b'], message);
+    await push.send(['fid-a', 'fid-b'], message);
 
     expect(calls).toEqual([
       {
-        tokens: ['fcm-token-a', 'fcm-token-b'],
+        fids: ['fid-a', 'fid-b'],
         notification: { title: message.title, body: message.body },
         data: message.data,
         android: { priority: 'high' },
@@ -44,26 +44,26 @@ describe('FirebasePushSender', () => {
     ]);
   });
 
-  it('reports unregistered and invalid tokens as dead', async () => {
+  it('reports unregistered installations as dead, and nothing else', async () => {
     const { push } = sender({
       responses: [
         ok,
-        failed('messaging/registration-token-not-registered'),
-        failed('messaging/invalid-registration-token'),
+        failed('messaging/installation-id-not-registered'),
+        failed('messaging/invalid-argument'),
         failed('messaging/internal-error'),
       ],
       successCount: 1,
       failureCount: 3,
     } as BatchResponse);
 
-    const result = await push.send(['ok', 'gone', 'invalid', 'busy'], message);
+    const result = await push.send(['ok', 'gone', 'odd', 'busy'], message);
 
-    expect(result).toEqual({ deadTokens: ['gone', 'invalid'] });
+    expect(result).toEqual({ deadTokens: ['gone'] });
   });
 
   it('a thrown send rejects', async () => {
     const { push } = sender(new Error('getaddrinfo ENOTFOUND fcm.googleapis.com'));
-    await expect(push.send(['fcm-token-a'], message)).rejects.toThrow(/ENOTFOUND/);
+    await expect(push.send(['fid-a'], message)).rejects.toThrow(/ENOTFOUND/);
   });
 
   it('sends nothing for no tokens', async () => {

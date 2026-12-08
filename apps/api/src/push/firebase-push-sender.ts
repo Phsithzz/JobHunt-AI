@@ -1,16 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { cert, initializeApp } from 'firebase-admin/app';
-import { getMessaging, type BatchResponse, type MulticastMessage } from 'firebase-admin/messaging';
+import {
+  getMessaging,
+  type BatchResponse,
+  type FidMulticastMessage,
+} from 'firebase-admin/messaging';
 import type { PushMessage, PushSender } from './push-sender';
 
 /** One multicast through FCM: `getMessaging(app).sendEachForMulticast`, or a fake in tests. */
-export type MulticastSend = (message: MulticastMessage) => Promise<BatchResponse>;
+export type MulticastSend = (message: FidMulticastMessage) => Promise<BatchResponse>;
 
-/** FCM error codes that mean the token will never work again. */
-const DEAD_TOKEN_CODES = new Set([
-  'messaging/registration-token-not-registered',
-  'messaging/invalid-registration-token',
-]);
+/**
+ * The FCM error that means the phone's installation will never take a message again (the app
+ * was uninstalled or signed out). Anything else may pass, so its id is kept.
+ */
+const DEAD_CODE = 'messaging/installation-id-not-registered';
 
 const VARIABLE = 'FIREBASE_SERVICE_ACCOUNT_FILE';
 
@@ -50,15 +54,17 @@ export class FirebasePushSender implements PushSender {
 
   async send(tokens: string[], message: PushMessage): Promise<{ deadTokens: string[] }> {
     if (tokens.length === 0) return { deadTokens: [] };
+    // The app registers with FCM and sends its Firebase Installation ID (FID): FCM's direct-send
+    // target since registration tokens were deprecated.
     const result = await this.multicast({
-      tokens,
+      fids: tokens,
       notification: { title: message.title, body: message.body },
       data: message.data,
       // Shown at once even when the phone is idle (a reminder is time-sensitive).
       android: { priority: 'high' },
     });
     const deadTokens = result.responses.flatMap((response, i) =>
-      !response.success && DEAD_TOKEN_CODES.has(response.error?.code ?? '') ? [tokens[i]] : [],
+      !response.success && response.error?.code === DEAD_CODE ? [tokens[i]] : [],
     );
     return { deadTokens };
   }

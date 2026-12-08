@@ -12,8 +12,9 @@ export interface PushSender {
   /** false when FIREBASE_SERVICE_ACCOUNT_FILE is not set: nothing can be sent. */
   readonly enabled: boolean;
   /**
-   * Sends the message to every token. Resolves with the tokens FCM says are gone for good (the
-   * app was uninstalled, the token rotated); throws when nothing could be sent at all.
+   * Sends the message to every phone. A "token" is the phone's Firebase Installation ID (FID),
+   * which the app registers with FCM and sends to PUT /api/devices. Resolves with the ones FCM
+   * says are gone for good (app uninstalled, signed out); throws when nothing could be sent.
    */
   send(tokens: string[], message: PushMessage): Promise<{ deadTokens: string[] }>;
 }
