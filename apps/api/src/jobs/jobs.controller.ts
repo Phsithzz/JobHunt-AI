@@ -1,8 +1,21 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import {
+  addJobNoteSchema,
   createJobSchema,
   listJobsQuerySchema,
   updateJobSchema,
+  type AddJobNoteInput,
   type CreateJobInput,
   type Job,
   type UpdateJobInput,
@@ -11,6 +24,7 @@ import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { z } from 'zod';
 import { CurrentUserId } from '../auth/current-user.decorator';
+import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
 import { TokenAllowed } from '../auth/token-allowed.decorator';
 import { ACCESS_COOKIE_AUTH } from '../swagger';
 import { JobsService } from './jobs.service';
@@ -51,6 +65,19 @@ export class JobsController {
     @Body({ schema: updateJobSchema }) input: UpdateJobInput,
   ): Promise<Job> {
     return this.jobs.update(userId, id, input);
+  }
+
+  /** Adds a dated line to the notes; through a token the line also names the token. */
+  @Post(':id/notes')
+  @TokenAllowed()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  addNote(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+    @Body({ schema: addJobNoteSchema }) input: AddJobNoteInput,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<Job> {
+    return this.jobs.appendNote(userId, id, input.text, req.accessToken?.name ?? null);
   }
 
   /** Queues the post for (re-)analysis; the result arrives later on GET /jobs/:id. */
