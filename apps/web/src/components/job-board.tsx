@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { listJobs, updateJob } from '@/lib/api/jobs';
 import { jobTitle, pollInterval } from '@/lib/extraction';
+import { formatInterview } from '@/lib/interview';
 import { ApiErrorBox } from './api-error-box';
 import { ExtractionBadge } from './extraction-badge';
 
@@ -26,6 +27,11 @@ function JobCard({ job, onMove }: { job: Job; onMove: (status: JobStatus) => voi
       </Link>
       {job.company && (
         <span className="text-sm text-zinc-600 dark:text-zinc-400">{job.company}</span>
+      )}
+      {job.interviewAt && (
+        <span className="text-sm font-medium text-indigo-700 dark:text-indigo-300">
+          Interview {formatInterview(job.interviewAt)}
+        </span>
       )}
       <ExtractionBadge status={job.extractionStatus} error={job.extractionError} />
       <label className="flex items-center gap-2 text-sm">

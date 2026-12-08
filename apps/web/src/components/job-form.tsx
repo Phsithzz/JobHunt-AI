@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { z } from 'zod';
 import { createJob, updateJob } from '@/lib/api/jobs';
+import { fromLocalInput, toLocalInput } from '@/lib/interview';
 import { errorMessage } from './api-error-box';
 import { JOBS_KEY, STATUS_LABELS } from './job-board';
 
@@ -33,7 +34,7 @@ function readForm(form: HTMLFormElement, editing: boolean) {
     salaryMin: optionalInt('salaryMin'),
     salaryMax: optionalInt('salaryMax'),
     notes: optionalText('notes'),
-    ...(editing && { status: text('status') }),
+    ...(editing && { status: text('status'), interviewAt: fromLocalInput(text('interviewAt')) }),
   };
 }
 
@@ -182,6 +183,17 @@ export function JobForm(props: Props) {
                 </option>
               ))}
             </select>,
+          )}
+        {editing &&
+          field(
+            'interviewAt',
+            'Interview (optional)',
+            <input
+              name="interviewAt"
+              type="datetime-local"
+              defaultValue={toLocalInput(job?.interviewAt ?? null)}
+              className={inputClass}
+            />,
           )}
       </div>
       {editing && postField}
