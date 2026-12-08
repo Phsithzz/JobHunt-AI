@@ -1,0 +1,33 @@
+{
+  "name": "@jobhunt/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MCP server: lets Claude read your JobHunt jobs and facts and add notes, through a personal access token.",
+  "bin": {
+    "jobhunt-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest",
+    "lint": "oxlint --type-aware src/"
+  },
+  "dependencies": {
+    "@jobhunt/shared": "workspace:*",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.19.4",
+    "jest": "^30.5.2",
+    "oxlint": "^1.95.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "ts-jest": "^29.4.15",
+    "typescript": "^6.0.3"
+  }
+}

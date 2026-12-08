@@ -25,6 +25,7 @@ import { AuthService } from './auth.service';
 import { CurrentUserId } from './current-user.decorator';
 import { ACCESS_COOKIE_AUTH } from '../swagger';
 import { Public } from './public.decorator';
+import { TokenAllowed } from './token-allowed.decorator';
 import { TokenService } from './token.service';
 
 const REGISTER_LIMIT = { default: { limit: 5, ttl: 60_000 } };
@@ -113,6 +114,7 @@ export class AuthController {
   }
 
   @ApiCookieAuth(ACCESS_COOKIE_AUTH)
+  @TokenAllowed() // an MCP server checks its token with it
   @Get('me')
   async me(@CurrentUserId() userId: string): Promise<AuthResponse> {
     const user = await this.auth.findUser(userId);

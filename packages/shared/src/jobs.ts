@@ -19,7 +19,12 @@ const company = z.string().trim().min(1).max(MAX_NAME_CHARS);
 const sourceUrl = z.url({ protocol: /^https?$/ }).max(2000);
 const rawText = z.string().max(20_000);
 const salary = z.int().min(0).max(10_000_000);
-const notes = z.string().max(5_000);
+/** The longest the notes on one job can be. */
+export const MAX_NOTES_CHARS = 5_000;
+/** The longest one appended note can be (POST /api/jobs/:id/notes). */
+export const MAX_NOTE_CHARS = 1_000;
+
+const notes = z.string().max(MAX_NOTES_CHARS);
 
 type SalaryRange = { salaryMin?: number | null; salaryMax?: number | null };
 const salaryInOrder = ({ salaryMin, salaryMax }: SalaryRange) =>
@@ -64,6 +69,13 @@ export const updateJobSchema = z
   })
   .refine((fields) => Object.keys(fields).length > 0, { error: 'Send at least one field' })
   .refine(salaryInOrder, salaryIssue);
+
+/** One note appended to a job's notes (an MCP server adds them through an access token). */
+export const addJobNoteSchema = z.object({
+  text: z.string().trim().min(1).max(MAX_NOTE_CHARS),
+});
+
+export type AddJobNoteInput = z.infer<typeof addJobNoteSchema>;
 
 /** A job as the api returns it. Dates are ISO strings; the owner id is never sent. */
 export const jobSchema = z.object({

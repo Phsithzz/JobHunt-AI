@@ -1,12 +1,22 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { CreateJobInput, Job, JobStatus, UpdateJobInput } from '@jobhunt/shared';
+import {
+  MAX_NOTES_CHARS,
+  type CreateJobInput,
+  type Job,
+  type JobStatus,
+  type UpdateJobInput,
+} from '@jobhunt/shared';
 import type { Job as JobRow } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiWorker } from './ai-worker/ai.worker';
 import { skillsToMatch } from '../match/match-refusal';
 import { toJobDto } from './job.mapper';
+import { noteLine } from './note-line';
 
 const POST_OR_NAMES = 'rawText: Paste the job post, or fill in the title and company';
+const NOTES_FULL = 'The notes are full (5,000 characters).';
+// Appended notes are separated by a blank line.
+const NOTE_GAP = '\n\n';
 
 /** Every query is scoped to the owner, so another user's job behaves exactly like a missing one. */
 @Injectable()
@@ -107,6 +117,29 @@ export class JobsService {
       where: { id: current.id },
       data: { ...input, ...(appliedAt && { appliedAt }) },
     });
+    return this.toDto(userId, job);
+  }
+
+  /**
+   * Adds one dated line to the job's notes, after a blank line. One UPDATE builds the new notes
+   * from the row as it is at that moment, so an edit made in the web app after the job was read
+   * is kept, and two appends never overwrite each other. `source` is the token's name, or null
+   * for the web app.
+   */
+  async appendNote(userId: string, id: string, text: string, source: string | null): Promise<Job> {
+    const line = noteLine(text, source, new Date());
+    const updated = await this.prisma.$queryRaw<{ id: string }[]>`
+      UPDATE "Job"
+      SET "notes" = CASE WHEN coalesce("notes", '') = '' THEN ${line}::text
+                         ELSE "notes" || ${NOTE_GAP}::text || ${line}::text END,
+          "updatedAt" = now()
+      WHERE "id" = ${id} AND "userId" = ${userId}
+        AND char_length(CASE WHEN coalesce("notes", '') = '' THEN ${line}::text
+                             ELSE "notes" || ${NOTE_GAP}::text || ${line}::text END)
+            <= ${MAX_NOTES_CHARS}::int
+      RETURNING "id"`;
+    const job = await this.findOwned(userId, id); // 404 when the job is not the user's
+    if (updated.length === 0) throw new BadRequestException([NOTES_FULL]);
     return this.toDto(userId, job);
   }
 

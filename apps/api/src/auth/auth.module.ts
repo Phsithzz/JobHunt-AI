@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
+import { AccessTokensModule } from '../access-tokens/access-tokens.module';
 import { authConfigProvider } from './auth.config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -9,7 +10,7 @@ import { PasswordHasher } from './password-hasher';
 import { TokenService } from './token.service';
 
 @Module({
-  imports: [JwtModule.register({})], // the secret is passed per call from AuthConfig
+  imports: [JwtModule.register({}), AccessTokensModule], // the secret is passed per call from AuthConfig
   controllers: [AuthController],
   providers: [
     authConfigProvider,

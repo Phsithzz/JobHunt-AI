@@ -4,7 +4,7 @@ import { UserMenu } from '@/components/user-menu';
 
 const navLink = 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100';
 
-/** The signed-in pages (/jobs, /facts) share this header. */
+/** The signed-in pages (/jobs, /facts, /connect) share this header. */
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-1 flex-col">
@@ -19,6 +19,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             </Link>
             <Link href="/facts" className={navLink}>
               My facts
+            </Link>
+            <Link href="/connect" className={navLink}>
+              Connect Claude
             </Link>
           </nav>
           {/* Reads the session: keep it behind a boundary so the rest of the page is not held up. */}

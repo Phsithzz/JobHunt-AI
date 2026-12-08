@@ -8,6 +8,7 @@ import {
 } from '@jobhunt/shared';
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUserId } from '../auth/current-user.decorator';
+import { TokenAllowed } from '../auth/token-allowed.decorator';
 import { ACCESS_COOKIE_AUTH } from '../swagger';
 import { FactsService } from './facts.service';
 
@@ -19,6 +20,7 @@ export class FactsController {
 
   /** Grouped by project (A–Z), newest first inside each. */
   @Get()
+  @TokenAllowed()
   list(@CurrentUserId() userId: string): Promise<Fact[]> {
     return this.facts.list(userId);
   }

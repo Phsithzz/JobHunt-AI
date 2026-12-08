@@ -1,8 +1,11 @@
 import {
+  addJobNoteSchema,
   createJobSchema,
   JOB_STATUSES,
   jobSchema,
   jobStatusSchema,
+  MAX_NOTE_CHARS,
+  MAX_NOTES_CHARS,
   MIN_POST_CHARS,
   updateJobSchema,
 } from './jobs';
@@ -145,5 +148,17 @@ describe('job statuses', () => {
 
   it('rejects an unknown status', () => {
     expect(jobStatusSchema.safeParse('GHOSTED').success).toBe(false);
+  });
+});
+
+describe('job notes', () => {
+  it('a note is trimmed and must be 1–1,000 characters', () => {
+    expect(addJobNoteSchema.parse({ text: ' Call back Friday ' })).toEqual({
+      text: 'Call back Friday',
+    });
+    expect(addJobNoteSchema.safeParse({ text: '' }).success).toBe(false);
+    expect(addJobNoteSchema.safeParse({ text: 'x'.repeat(1_001) }).success).toBe(false);
+    expect(MAX_NOTE_CHARS).toBe(1_000);
+    expect(MAX_NOTES_CHARS).toBe(5_000);
   });
 });
