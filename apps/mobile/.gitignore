@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Firebase config from the user's own project (see README: Interview reminders)
+/android/app/google-services.json

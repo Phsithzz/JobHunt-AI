@@ -4,6 +4,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// google-services.json comes from the user's own Firebase project and is not in git (see the
+// README). Without it the app builds and runs with push off, so CI and a fresh clone need nothing.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.phsithzz.jobhunt_mobile"
     compileSdk = flutter.compileSdkVersion
