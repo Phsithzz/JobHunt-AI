@@ -11,6 +11,7 @@ import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { z } from 'zod';
 import { CurrentUserId } from '../auth/current-user.decorator';
+import { TokenAllowed } from '../auth/token-allowed.decorator';
 import { ACCESS_COOKIE_AUTH } from '../swagger';
 import { JobsService } from './jobs.service';
 
@@ -21,6 +22,7 @@ export class JobsController {
   constructor(private readonly jobs: JobsService) {}
 
   @Get()
+  @TokenAllowed()
   list(
     @CurrentUserId() userId: string,
     @Query({ schema: listJobsQuerySchema }) query: z.infer<typeof listJobsQuerySchema>,
@@ -37,6 +39,7 @@ export class JobsController {
   }
 
   @Get(':id')
+  @TokenAllowed()
   get(@CurrentUserId() userId: string, @Param('id') id: string): Promise<Job> {
     return this.jobs.get(userId, id);
   }

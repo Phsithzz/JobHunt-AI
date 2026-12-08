@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { MAX_ACCESS_TOKENS, type AccessToken, type CreatedAccessToken } from '@jobhunt/shared';
+import { bearerToken } from '../auth/bearer';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_TOKEN_PREFIX, generateAccessToken, hashAccessToken } from './access-token.crypto';
 import { toAccessTokenDto } from './access-token.mapper';
@@ -10,13 +11,37 @@ const LAST_USED_EVERY_MS = 60_000;
 /** The token behind a request: who it belongs to, and its name for the notes it adds. */
 export type VerifiedAccessToken = { id: string; userId: string; name: string };
 
+/** What a request carries: no bearer header, a token that does not work, or a working one. */
+export type RequestToken =
+  { kind: 'none' } | { kind: 'invalid' } | { kind: 'valid'; token: VerifiedAccessToken };
+
+type BearerRequest = { headers: Record<string, unknown> };
+
 /**
  * Personal access tokens. Like everything else, each query is scoped to the owner, so another
  * user's token behaves exactly like a missing one. Revoking keeps the row (with `revokedAt`).
  */
 @Injectable()
 export class AccessTokensService {
+  // Both the throttler and the auth guard ask about the same request: look the token up once.
+  private readonly seen = new WeakMap<object, Promise<RequestToken>>();
+
   constructor(private readonly prisma: PrismaService) {}
+
+  /** The bearer token on a request, looked up once per request however often it is asked. */
+  fromRequest(req: BearerRequest): Promise<RequestToken> {
+    let result = this.seen.get(req);
+    if (!result) {
+      const token = bearerToken(req);
+      result = token
+        ? this.verify(token).then((verified): RequestToken =>
+            verified ? { kind: 'valid', token: verified } : { kind: 'invalid' },
+          )
+        : Promise.resolve({ kind: 'none' });
+      this.seen.set(req, result);
+    }
+    return result;
+  }
 
   async list(userId: string): Promise<AccessToken[]> {
     const rows = await this.prisma.accessToken.findMany({
