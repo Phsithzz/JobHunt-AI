@@ -30,6 +30,9 @@ function row(overrides: Partial<JobRow> = {}): JobRow {
     salaryMax: null,
     status: 'SAVED',
     appliedAt: null,
+    interviewAt: null,
+    remindedDayAt: null,
+    remindedHourAt: null,
     notes: null,
     createdAt: now,
     updatedAt: now,
@@ -80,6 +83,25 @@ describe('toJobDto', () => {
     expect(dto.extractedAt).toBe('2026-12-01T10:00:00.000Z');
     expect(dto).not.toHaveProperty('userId');
     expect(dto).not.toHaveProperty('extractedTextHash');
+  });
+});
+
+describe('toJobDto interview', () => {
+  it('interviewAt is sent as ISO, and the reminder marks are not sent', () => {
+    const dto = toJobDto(
+      row({
+        interviewAt: new Date('2026-12-09T03:00:00Z'),
+        remindedDayAt: new Date('2026-12-08T03:00:00Z'),
+      }),
+      null,
+    );
+    expect(dto.interviewAt).toBe('2026-12-09T03:00:00.000Z');
+    expect(dto).not.toHaveProperty('remindedDayAt');
+    expect(dto).not.toHaveProperty('remindedHourAt');
+  });
+
+  it('interviewAt is null when not set', () => {
+    expect(toJobDto(row(), null).interviewAt).toBeNull();
   });
 });
 

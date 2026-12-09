@@ -1,6 +1,7 @@
 export * from './access-tokens';
 export * from './auth';
 export * from './chat';
+export * from './devices';
 export * from './extraction';
 export * from './facts';
 export * from './health';

@@ -40,6 +40,7 @@ export function toJobDto(job: JobRow, factsChangedAt: Date | null): Job {
     salaryMax: job.salaryMax,
     status: job.status,
     appliedAt: job.appliedAt?.toISOString() ?? null,
+    interviewAt: job.interviewAt?.toISOString() ?? null,
     notes: job.notes,
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),

@@ -43,6 +43,7 @@ class Job extends Equatable {
     required this.salaryMax,
     required this.status,
     required this.appliedAt,
+    required this.interviewAt,
     required this.notes,
     required this.updatedAt,
     required this.extractionStatus,
@@ -68,6 +69,9 @@ class Job extends Equatable {
   final int? salaryMax;
   final JobStatus status;
   final DateTime? appliedAt;
+
+  /// When the interview starts; set in the web app.
+  final DateTime? interviewAt;
   final String? notes;
   final DateTime updatedAt;
   final AiStatus extractionStatus;
@@ -93,6 +97,7 @@ class Job extends Equatable {
     salaryMax: salaryMax,
     status: status ?? this.status,
     appliedAt: appliedAt,
+    interviewAt: interviewAt,
     notes: notes,
     updatedAt: updatedAt,
     extractionStatus: extractionStatus,
@@ -116,6 +121,7 @@ class Job extends Equatable {
     salaryMax,
     status,
     appliedAt,
+    interviewAt,
     notes,
     updatedAt,
     extractionStatus,

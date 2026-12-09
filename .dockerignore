@@ -9,3 +9,6 @@ apps/api/src/generated
 .git
 .github
 docs
+# the Firebase key, and the Flutter app (no image builds it)
+secrets
+apps/mobile

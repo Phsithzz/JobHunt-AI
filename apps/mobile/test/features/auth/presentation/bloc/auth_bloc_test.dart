@@ -11,7 +11,11 @@ import 'package:jobhunt_mobile/features/auth/domain/usecases/login.dart';
 import 'package:jobhunt_mobile/features/auth/domain/usecases/logout.dart';
 import 'package:jobhunt_mobile/features/auth/domain/usecases/watch_session_expired.dart';
 import 'package:jobhunt_mobile/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:jobhunt_mobile/features/notifications/domain/usecases/unregister_this_device.dart';
 import 'package:mocktail/mocktail.dart';
+
+import '../../../../support/fake_push_messaging.dart';
+import '../../../../support/mocks.dart' show MockDevicesRepository;
 
 class MockAuthRepository extends Mock implements AuthRepository {}
 
@@ -20,12 +24,18 @@ const user = User(id: 'u1', email: 'ann@example.com');
 void main() {
   late MockAuthRepository repository;
   late StreamController<void> expired;
+  late MockDevicesRepository devices;
+  late FakePushMessaging push;
 
   AuthBloc build() => AuthBloc(
     getCurrentUser: GetCurrentUser(repository),
     login: Login(repository),
     logout: Logout(repository),
     watchSessionExpired: WatchSessionExpired(repository),
+    unregisterDevice: UnregisterThisDevice(
+      messaging: push,
+      repository: devices,
+    ),
   );
 
   void currentUserIs(Either<Failure, User?> result) =>
@@ -35,6 +45,11 @@ void main() {
     repository = MockAuthRepository();
     expired = StreamController<void>.broadcast();
     when(() => repository.sessionExpired).thenAnswer((_) => expired.stream);
+    devices = MockDevicesRepository();
+    push = FakePushMessaging();
+    when(
+      () => devices.unregister(any()),
+    ).thenAnswer((_) async => const Right(null));
   });
 
   tearDown(() => expired.close());
@@ -170,6 +185,26 @@ void main() {
       ],
     );
   });
+
+  blocTest<AuthBloc, AuthState>(
+    'sign out unregisters the phone first',
+    setUp: () async {
+      await push.register(); // registered after sign-in
+      when(
+        () => repository.logout(),
+      ).thenAnswer((_) async => const Right(null));
+    },
+    build: build,
+    act: (bloc) => bloc.add(const AuthLogoutRequested()),
+    expect: () => [const AuthState(status: AuthStatus.unauthenticated)],
+    verify: (_) {
+      verifyInOrder([
+        () => devices.unregister('fid-a'),
+        () => repository.logout(),
+      ]);
+      expect(push.unregistered, isTrue);
+    },
+  );
 
   blocTest<AuthBloc, AuthState>(
     'AuthLogoutRequested signs out even when the api fails',

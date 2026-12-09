@@ -14,9 +14,11 @@ import 'package:jobhunt_mobile/features/jobs/domain/usecases/get_jobs.dart';
 import 'package:jobhunt_mobile/features/jobs/domain/usecases/update_job_status.dart';
 import 'package:jobhunt_mobile/features/jobs/presentation/bloc/board/board_bloc.dart';
 import 'package:jobhunt_mobile/features/jobs/presentation/pages/board_page.dart';
+import 'package:jobhunt_mobile/features/notifications/domain/usecases/unregister_this_device.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../../../support/fixtures.dart';
+import '../../../../support/fake_push_messaging.dart';
 import '../../../../support/mocks.dart';
 
 void main() {
@@ -51,6 +53,10 @@ void main() {
       login: Login(auth),
       logout: Logout(auth),
       watchSessionExpired: WatchSessionExpired(auth),
+      unregisterDevice: UnregisterThisDevice(
+        messaging: FakePushMessaging(),
+        repository: MockDevicesRepository(),
+      ),
     );
     addTearDown(board.close);
     addTearDown(authBloc.close);
@@ -79,6 +85,21 @@ void main() {
     ]) {
       expect(find.text(tab), findsOneWidget);
     }
+  });
+
+  testWidgets('a card shows the interview time', (tester) async {
+    final at = DateTime(2026, 12, 9, 10).toUtc().toIso8601String();
+    when(() => jobs.getJobs()).thenAnswer(
+      (_) async => Right([JobModel.fromJson(jobJson(interviewAt: at))]),
+    );
+    await show(tester);
+    expect(find.text('Interview Wed 9 Dec, 10:00'), findsOneWidget);
+  });
+
+  testWidgets('no interview time, no line', (tester) async {
+    await show(tester);
+    expect(find.textContaining('Interview Wed'), findsNothing);
+    expect(find.textContaining(RegExp(r'^Interview \w{3} ')), findsNothing);
   });
 
   testWidgets('an empty column says so', (tester) async {

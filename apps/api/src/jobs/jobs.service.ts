@@ -113,9 +113,23 @@ export class JobsService {
     const leavesSaved = input.status !== undefined && input.status !== 'SAVED';
     const appliedAt = current.appliedAt === null && leavesSaved ? new Date() : undefined;
 
+    // A new interview time (or none) needs fresh reminders; the same time sent again (the web
+    // form sends every field on each save) keeps the ones already sent.
+    const interviewAt =
+      input.interviewAt === undefined || input.interviewAt === null
+        ? input.interviewAt
+        : new Date(input.interviewAt);
+    const interviewMoved =
+      interviewAt !== undefined && interviewAt?.getTime() !== current.interviewAt?.getTime();
+
     const job = await this.prisma.job.update({
       where: { id: current.id },
-      data: { ...input, ...(appliedAt && { appliedAt }) },
+      data: {
+        ...input,
+        interviewAt,
+        ...(appliedAt && { appliedAt }),
+        ...(interviewMoved && { remindedDayAt: null, remindedHourAt: null }),
+      },
     });
     return this.toDto(userId, job);
   }

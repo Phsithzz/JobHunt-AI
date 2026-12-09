@@ -19,6 +19,7 @@ Map<String, Object?> jobJson({
   String status = 'SAVED',
   String extractionStatus = 'DONE',
   bool withMatch = true,
+  String? interviewAt,
 }) => {
   'id': id,
   'title': title,
@@ -29,6 +30,7 @@ Map<String, Object?> jobJson({
   'salaryMax': 35000,
   'status': status,
   'appliedAt': null,
+  'interviewAt': interviewAt,
   'notes': null,
   'createdAt': '2026-12-01T09:00:00.000Z',
   'updatedAt': '2026-12-02T10:30:00.000Z',

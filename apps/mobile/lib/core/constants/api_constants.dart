@@ -15,6 +15,7 @@ abstract final class ApiPaths {
   static const refresh = '/api/auth/refresh';
   static const jobs = '/api/jobs';
   static const facts = '/api/facts';
+  static const devices = '/api/devices';
 
   static String job(String id) => '/api/jobs/${Uri.encodeComponent(id)}';
 }
