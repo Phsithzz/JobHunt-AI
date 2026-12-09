@@ -357,6 +357,10 @@ api work as before, with push off.
    `FIREBASE_SERVICE_ACCOUNT_FILE=../../secrets/firebase-service-account.json` in `apps/api/.env`.
 5. Run the app again (`flutter run`), sign in and allow notifications.
 
+An emulator needs a system image with Google Play (FCM runs in Play services). FCM can deliver a
+minute or two after the api sends; a notice that arrives while the app is open shows as a bar at
+the bottom of the screen with **Open**.
+
 Both files stay out of git (`secrets/` and `google-services.json` are ignored). The key can send
 pushes for your project: keep it private, and delete it in the console if it leaks.
 
