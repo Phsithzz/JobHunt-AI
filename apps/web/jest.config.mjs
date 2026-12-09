@@ -8,6 +8,7 @@ const config = {
   testEnvironment: 'node',
   testMatch: ['<rootDir>/src/**/*.test.ts'],
   moduleNameMapper: { '^@/(.*)$': '<rootDir>/src/$1' },
+  globalSetup: '<rootDir>/jest.global-setup.mjs',
 };
 
 export default createJestConfig(config);
