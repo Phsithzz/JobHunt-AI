@@ -1,6 +1,4 @@
-// Fix the zone before any Date is made, so the local times below mean Bangkok time.
-process.env.TZ = 'Asia/Bangkok';
-
+// Local times below are Bangkok time: jest.global-setup.mjs fixes the zone for every run.
 import { formatInterview, fromLocalInput, toLocalInput } from './interview';
 
 describe('the interview field', () => {
